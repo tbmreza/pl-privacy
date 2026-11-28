@@ -1,0 +1,23 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minimize/tests/pass/bool.rs
+// commit:   d55ab41
+// expect:   pass
+// backend:  all
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   Direct port. `!` on bool literals; neither branch prints.
+//
+// Upstream source (verbatim, for reference while porting):
+//   | extern crate intrinsics;
+//   | use intrinsics::*;
+//   |
+//   | fn main() {
+//   |     if !true {
+//   |         print(-1);
+//   |     }
+//   |     if !false {}
+//   |     else {
+//   |         print(-1);
+//   |     }
+//   | }

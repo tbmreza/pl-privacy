@@ -1,0 +1,43 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minimize/tests/pass/atomic.rs
+// commit:   d55ab41
+// expect:   pass
+// backend:  interp
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   SC load/store map to `*ˢᶜ p` / `p :=ˢᶜ v`. λRust has no fetch_add or
+//   fetch_sub: implement them in std as CAS loops. CAS returns a bool in
+//   λRust, so the std wrapper must return the old value to match upstream.
+//
+// Upstream source (verbatim, for reference while porting):
+//   | extern crate intrinsics;
+//   | use intrinsics::*;
+//   |
+//   | fn main() {
+//   |     let mut x: u32 = 1;
+//   |
+//   |     let ptr = (&mut x) as *mut u32;
+//   |
+//   |     let v = unsafe { atomic_load(ptr) };
+//   |     print(v);
+//   |
+//   |     unsafe { atomic_store(ptr, 2) };
+//   |     print(x);
+//   |
+//   |     let v = unsafe { compare_exchange(ptr, 2, 3) };
+//   |     print(x);
+//   |     print(v);
+//   |
+//   |     let v = unsafe { compare_exchange(ptr, 2, 4) };
+//   |     print(x);
+//   |     print(v);
+//   |
+//   |     let v = unsafe { atomic_fetch_add(ptr, 3) };
+//   |     print(x);
+//   |     print(v);
+//   |
+//   |     let v = unsafe { atomic_fetch_sub(ptr, 4) };
+//   |     print(x);
+//   |     print(v);
+//   | }

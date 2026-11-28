@@ -1,0 +1,18 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minimize/tests/panic/array_out_of_bounds.rs
+// commit:   d55ab41
+// expect:   trap abort
+// backend:  all
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   Bounds-checked indexing in std (`Vec`/array `get`) calls `__abort()`.
+//   Upstream: `fatal error: program aborted`.
+//
+// Upstream source (verbatim, for reference while porting):
+//   | #[allow(unconditional_panic)]
+//   | fn main() {
+//   |     let x = [1, 2];
+//   |     // Assertion failure in in-bounds check:
+//   |     let _y = x[2];
+//   | }

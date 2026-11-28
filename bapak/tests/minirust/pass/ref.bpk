@@ -1,0 +1,20 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minimize/tests/pass/ref.rs
+// commit:   d55ab41
+// expect:   pass
+// backend:  all
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   Local `x` is a `new(1)` cell; `&x` is a shared borrow inside an explicit
+//   lifetime block (`newlft`/`endlft`).
+//
+// Upstream source (verbatim, for reference while porting):
+//   | extern crate intrinsics;
+//   | use intrinsics::*;
+//   |
+//   | fn main() {
+//   |     let x = 2;
+//   |     let y = &x;
+//   |     print(*y);
+//   | }

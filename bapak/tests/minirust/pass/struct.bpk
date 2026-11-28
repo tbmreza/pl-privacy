@@ -1,0 +1,23 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minimize/tests/pass/struct.rs
+// commit:   d55ab41
+// expect:   pass
+// backend:  all
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   `struct A { x }` is a one-field `Π`; `a.x += 1` is read-add-write at offset 0.
+//
+// Upstream source (verbatim, for reference while porting):
+//   | extern crate intrinsics;
+//   | use intrinsics::*;
+//   |
+//   | struct A {
+//   |     x: u32,
+//   | }
+//   |
+//   | fn main() {
+//   |     let mut a = A { x: 20 };
+//   |     a.x += 1;
+//   |     print(a.x);
+//   | }

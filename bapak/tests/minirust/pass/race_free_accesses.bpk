@@ -1,0 +1,62 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minitest/src/tests/data_race.rs :: atomic_load_atomic_load, atomic_load_atomic_store, atomic_store_atomic_store, atomic_load_non_atomic_load, non_atomic_load_non_atomic_load
+// commit:   d55ab41
+// expect:   pass
+// backend:  interp
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   The race-free half of upstream's access matrix. One program per
+//   combination when ported. Check each case against the lock-state rules in
+//   lambda-rust `lang.v`; MiniRust and λRust may disagree on mixed cases.
+//
+// Upstream source (verbatim, for reference while porting):
+//   | #[test]
+//   | fn atomic_load_atomic_load() {
+//   |     let p = racy_program(
+//   |         AccessPattern(AccessType::Load, Atomicity::Atomic),
+//   |         AccessPattern(AccessType::Load, Atomicity::Atomic),
+//   |     );
+//   |
+//   |     assert!(!has_data_race::<BasicMem>(p))
+//   | }
+//   |
+//   | #[test]
+//   | fn atomic_load_atomic_store() {
+//   |     let p = racy_program(
+//   |         AccessPattern(AccessType::Load, Atomicity::Atomic),
+//   |         AccessPattern(AccessType::Store, Atomicity::Atomic),
+//   |     );
+//   |
+//   |     assert!(!has_data_race::<BasicMem>(p))
+//   | }
+//   |
+//   | #[test]
+//   | fn atomic_store_atomic_store() {
+//   |     let p = racy_program(
+//   |         AccessPattern(AccessType::Store, Atomicity::Atomic),
+//   |         AccessPattern(AccessType::Store, Atomicity::Atomic),
+//   |     );
+//   |
+//   |     assert!(!has_data_race::<BasicMem>(p))
+//   | }
+//   |
+//   | #[test]
+//   | fn atomic_load_non_atomic_load() {
+//   |     let p = racy_program(
+//   |         AccessPattern(AccessType::Load, Atomicity::Atomic),
+//   |         AccessPattern(AccessType::Load, Atomicity::None),
+//   |     );
+//   |
+//   |     assert!(!has_data_race::<BasicMem>(p))
+//   | }
+//   |
+//   | #[test]
+//   | fn non_atomic_load_non_atomic_load() {
+//   |     let p = racy_program(
+//   |         AccessPattern(AccessType::Load, Atomicity::None),
+//   |         AccessPattern(AccessType::Load, Atomicity::None),
+//   |     );
+//   |
+//   |     assert!(!has_data_race::<BasicMem>(p))
+//   | }

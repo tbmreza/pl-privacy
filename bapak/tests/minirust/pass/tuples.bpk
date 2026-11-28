@@ -1,0 +1,28 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minimize/tests/pass/tuples.rs
+// commit:   d55ab41
+// expect:   pass
+// backend:  all
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   Tuples are `Π`. No derived `==` on tuples: rewrite the two asserts as
+//   field-wise comparisons.
+//
+// Upstream source (verbatim, for reference while porting):
+//   | extern crate intrinsics;
+//   | use intrinsics::*;
+//   |
+//   | fn main() {
+//   |     let x = 30;
+//   |     print(foo(x-12).1);
+//   |
+//   |     // Also test tuple comparison.
+//   |     assert!((1, 0) != (0, 1));
+//   |     assert!((1, 0) == (1, 0));
+//   | }
+//   |
+//   | fn foo(x: i32) -> (i32, i32) {
+//   |     print(x);
+//   |     (x+1, x+2)
+//   | }

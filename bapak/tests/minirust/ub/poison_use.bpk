@@ -1,0 +1,23 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minitest/src/tests/uninit_read.rs :: uninit_read
+// commit:   d55ab41
+// expect:   ub poison
+// backend:  interp
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   Adapted. Upstream's UB is a typed load of an invalid bool; λRust loads are
+//   untyped and copying poison is fine. Port: read a fresh `new(1)` cell and
+//   use it in `+` or `if`, which gets stuck.
+//
+// Upstream source (verbatim, for reference while porting):
+//   | #[test]
+//   | fn uninit_read() {
+//   |     let locals = vec![<bool>::get_type(); 2];
+//   |     let stmts = vec![storage_live(0), storage_live(1), assign(local(0), load(local(1)))];
+//   |     let p = small_program(&locals, &stmts);
+//   |     assert_ub::<BasicMem>(
+//   |         p,
+//   |         "load at type Bool but the data in memory violates the language invariant",
+//   |     );
+//   | }

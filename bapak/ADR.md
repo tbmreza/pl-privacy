@@ -103,6 +103,7 @@ replaced.
 | 12 | Bootstrap | Rust **stage0** in this crate → λRust **stage1** → fixed-point check at stage2/stage3 |
 | 13 | Stage0 dependencies | Stay dependency-free. Output must be deterministic |
 | 14 | Verification hook | Core AST shaped to pretty-print as Coq `lambda-rust` terms (stretch goal) |
+| 15 | External test corpus | Hand-port the applicable MiniRust tests to `tests/minirust/`, with attribution and a full triage index |
 
 ---
 
@@ -344,6 +345,52 @@ type, so that `--emit=coq` is a pretty-printer. `unsafe` library code
 could then be stated and proved in Iris against RustBelt's semantic types.
 This is optional, and no milestone depends on it.
 
+### ADR-15: Port MiniRust's tests by hand
+
+**Context.** MiniRust (Jung et al.) has a large test suite for Rust's
+operational semantics, much of it about undefined behaviour. None of it can
+be run by bapak directly:
+
+- `tooling/minimize/tests` are Rust programs that MiniRust's tooling
+  translates from rustc's MIR;
+- `tooling/minitest` tests build MiniRust programs through its Rust API.
+
+The tests' *scenarios* and *expected outcomes* are still useful, and
+MiniRust is licensed MIT OR Apache-2.0.
+
+**Decision.**
+
+- Port the tests that have a λRust counterpart to `bapak/tests/minirust/`,
+  rewriting each one in bapak by hand. There is no automatic translation.
+- Keep the attribution: a `NOTICE` file, both upstream licence files, and in
+  each test a header naming the upstream file and commit, plus the upstream
+  source quoted in a comment.
+- `INDEX.md` lists **every** upstream test as `ported`, `skip` or
+  `deferred`, with a reason. Re-syncing with a newer MiniRust commit means
+  diffing against that list.
+- Where λRust's semantics differ, the expected outcome follows bapak and the
+  header says so. Examples:
+  - `overflow.rs` is inverted: it traps under D1 instead of wrapping.
+  - Creating a dangling reference is not UB in λRust; only accessing it is.
+  - Copying poison is fine in λRust; only using it is UB.
+- Each UB test gets a **safe twin** under `typeerr/` where one exists. The
+  `unsafe` version must be caught by the interpreter (ADR-7); the safe
+  version must be rejected by the checker (ADR-4).
+
+**Initial triage** (MiniRust `d55ab41`): 40 bapak tests, drawn from 34
+upstream files. The rest are skipped: alignment and layout, pointer
+provenance, unwinding, traits and closures, slices, statics, validity
+invariants, and the 48 Tree Borrows tests. Division tests are deferred
+(open question 6).
+
+**Consequences.**
+
+- These tests are placeholders until M0. They become the passing and UB
+  corpus for M1 and M4, and the negative typing corpus for M2.
+- Agreeing with MiniRust is evidence, not ground truth. Where MiniRust and
+  the lambda-rust Coq semantics disagree (for example, which mixed
+  atomic/non-atomic accesses count as races), Coq wins (ADR-2).
+
 ---
 
 ## 4. Known deviations from λRust
@@ -363,7 +410,7 @@ This is optional, and no milestone depends on it.
 | M | Deliverable | Exit criterion |
 |---|-------------|----------------|
 | M0 | Replace the toy grammar with core λRust: AST, parser, pretty-printer | The paper's example programs round-trip through parse and print |
-| M1 | Core interpreter with UB checks | Paper examples run; known-UB programs are rejected |
+| M1 | Core interpreter with UB checks | Paper examples run; known-UB programs are rejected, including `tests/minirust/ub` |
 | M2 | Typed λRust AST and checker | Positive and negative typing corpus passes (moves, borrows, `endlft`, blocked paths) |
 | M3 | Surface language and desugaring | Small programs (lists, trees, `Vec<int>`) check and run |
 | M4 | Block IR and C backend, plus `runtime.c` | Interpreter and compiled output agree on the whole corpus |
@@ -386,8 +433,11 @@ This is optional, and no milestone depends on it.
 4. **Aliasing models.** Should the interpreter optionally check Stacked
    Borrows or Tree Borrows, given that λRust itself has no such
    operational aliasing UB?
-5. **Relationship to MiniRust.** Is MiniRust worth tracking as a later,
-   closer-to-Rust target, or is it out of scope for this project?
+5. **Relationship to MiniRust.** Beyond borrowing its tests (ADR-15), is
+   MiniRust worth tracking as a later, closer-to-Rust target, or is it out of
+   scope for this project?
+6. **Division.** λRust has only `+ - ≤ ==`. Should bapak add `/` and `%`
+   (trapping on zero), which would un-defer MiniRust's division tests?
 
 ---
 
