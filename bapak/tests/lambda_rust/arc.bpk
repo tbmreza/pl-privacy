@@ -1,0 +1,74 @@
+// From the lambda-rust Coq development (BSD licence; see NOTICE).
+// upstream: theories/lang/lib/arc.v:31-99@4b96b6d
+//           (docs/lambda-rust-spec.md, Appendix B)
+// Verbatim Coq text below; parsed by bapak's core syntax (ADR-17).
+
+Definition strong_count : val :=
+  λ: ["l"], !ˢᶜ"l".
+
+Definition weak_count : val :=
+  λ: ["l"], !ˢᶜ("l" +ₗ #1).
+
+Definition clone_arc : val :=
+  rec: "clone" ["l"] :=
+    let: "strong" := !ˢᶜ"l" in
+    if: CAS "l" "strong" ("strong" + #1) then #☠ else "clone" ["l"].
+
+Definition clone_weak : val :=
+  rec: "clone" ["l"] :=
+    let: "weak" := !ˢᶜ("l" +ₗ #1) in
+    if: CAS ("l" +ₗ #1) "weak" ("weak" + #1) then #☠ else "clone" ["l"].
+
+Definition downgrade : val :=
+  rec: "downgrade" ["l"] :=
+    let: "weak" := !ˢᶜ("l" +ₗ #1) in
+    if: "weak" = #(-1) then
+      (* -1 in weak indicates that somebody locked the counts; let's spin. *)
+      "downgrade" ["l"]
+    else
+      if: CAS ("l" +ₗ #1) "weak" ("weak" + #1) then #☠
+      else "downgrade" ["l"].
+
+Definition upgrade : val :=
+  rec: "upgrade" ["l"] :=
+    let: "strong" := !ˢᶜ"l" in
+    if: "strong" = #0 then #false
+    else
+      if: CAS "l" "strong" ("strong" + #1) then #true
+      else "upgrade" ["l"].
+
+Definition drop_weak : val :=
+  rec: "drop" ["l"] :=
+    (* This can ignore the lock because the lock is only held when there
+       are no other weak refs in existence, so this code will never be called
+       with the lock held. *)
+    let: "weak" := !ˢᶜ("l" +ₗ #1) in
+    if: CAS ("l" +ₗ #1) "weak" ("weak" - #1) then "weak" = #1
+    else "drop" ["l"].
+
+Definition drop_arc : val :=
+  rec: "drop" ["l"] :=
+    let: "strong" := !ˢᶜ"l" in
+    if: CAS "l" "strong" ("strong" - #1) then "strong" = #1
+    else "drop" ["l"].
+
+Definition try_unwrap : val :=
+  λ: ["l"], CAS "l" #1 #0.
+
+Definition is_unique : val :=
+  λ: ["l"],
+    (* Try to acquire the lock for the last ref by CASing weak count from 1 to -1. *)
+    if: CAS ("l" +ₗ #1) #1 #(-1) then
+      let: "strong" := !ˢᶜ"l" in
+      let: "unique" := "strong" = #1 in
+      "l" +ₗ #1 <-ˢᶜ #1;;
+      "unique"
+    else
+      #false.
+
+Definition try_unwrap_full : val :=
+  λ: ["l"],
+    if: CAS "l" #1 #0 then
+      if: !ˢᶜ("l" +ₗ #1) = #1 then "l" <- #1;; #0
+      else #1
+    else #2.

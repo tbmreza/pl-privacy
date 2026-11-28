@@ -1,0 +1,16 @@
+// From the lambda-rust Coq development (BSD licence; see NOTICE).
+// upstream: theories/lang/lib/new_delete.v:5-13@4b96b6d
+//           (docs/lambda-rust-spec.md, Appendix B)
+// changed:  the Coq location literal #((42%positive, 1337):loc) is written
+//            #loc(42, 1337); nothing else differs.
+// Verbatim Coq text below; parsed by bapak's core syntax (ADR-17).
+
+Definition new : val :=
+  λ: ["n"],
+    if: "n" ≤ #0 then #loc(42, 1337)
+    else Alloc "n".
+
+Definition delete : val :=
+  λ: ["n"; "loc"],
+    if: "n" ≤ #0 then #☠
+    else Free "n" "loc".

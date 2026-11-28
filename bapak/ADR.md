@@ -106,6 +106,7 @@ replaced.
 | 14 | Verification hook | Core AST shaped to pretty-print as Coq `lambda-rust` terms (stretch goal) |
 | 15 | External test corpus | Hand-port the applicable MiniRust tests to `tests/minirust/`, with attribution and a full triage index |
 | 16 | Normative spec | `docs/lambda-rust-spec.md`, transcribed from LambdaRust-coq `4b96b6d` `lang.v` + `races.v` |
+| 17 | Core concrete syntax | Coq `notation.v` syntax (with ASCII spellings); programs are `Definition`s unfolded at load time, entry `main []` |
 
 ---
 
@@ -433,6 +434,53 @@ whether an interpreter rule matches it.
   spec wins. The test says so in its header.
 - Moving to a newer lambda-rust commit means re-running `genspec.py`,
   reviewing the diff, and re-checking every citation.
+
+### ADR-17: Core λRust concrete syntax and program linking (M0)
+
+**Context.** M0 needs a concrete syntax for core λRust. The spec fixes the
+abstract syntax only. The Coq development writes programs with the notations
+of `notation.v` (spec Appendix A), as Gallina `Definition`s.
+
+**Decision.**
+
+- **Syntax = Coq notation.** The core parser accepts the notations of
+  `notation.v@4b96b6d` as written in `theories/lang/lib/*.v`: `rec:`, `λ:`,
+  `let:`, `;;`, `if:`, `case:`, `!`, `!ˢᶜ`, `<-`, `<-ˢᶜ`, `+ₗ`, `≤`, `<`, `=`,
+  `CAS`, `Alloc`, `Free`, `Fork`, `#n`, `#(-n)`, `#true`, `#false`, `#☠`,
+  `Skip`, `Newlft`, `Endlft`, `fn:`, `fnrec:`, `letcont:`, `letcall:`,
+  `call:`. The six library files of spec Appendix B parse **verbatim**, except
+  for one location literal (`#((42%positive, 1337):loc)` → `#loc(42, 1337)`).
+  That is the M0 round-trip corpus (`tests/lambda_rust/`).
+- **ASCII spellings**: `fun:` for `λ:`, `!sc`, `<-sc`, `+l`, `<=`, `->`,
+  `poison` for `☠`, and `_` for `<>`. The printer always emits the Unicode
+  form. Caveat: `+l` is an operator only when not followed by an identifier
+  character, so `a +len` is `a + len`. Write `+ₗ` or put a space after `+l`.
+- **Variables** may be quoted as in Coq (`"x"`) or bare (`x`). Both denote
+  `Var x`. The printer quotes them, so output can be pasted back into Coq.
+- **Derived forms are expanded while parsing** (spec §8, `notation.v`), so the
+  AST is exactly the spec's `expr`. The printer re-sugars `λ:`, `let:`, `;;`
+  and two-branch `Case` as `if:`. `e1 < e2` is `e1 + #1 ≤ e2`
+  (`notation.v:38`) and prints as such.
+- **`Na2Ord` has no source syntax.** It only arises during execution
+  (spec §6.3-6.4). Error messages print it as `!ᴺᵃ²` / `<-ᴺᵃ²`, which do not
+  parse.
+- **Intrinsics** (ADR-10, D3) are the reserved identifiers `__read_byte`,
+  `__write_byte`, `__exit`, `__abort`, parsed as a value form
+  `Expr::Intrinsic`.
+- **Programs.** A file is a sequence of items:
+  `Definition name : val := e.` and `Require Import lib.` A definition is a
+  meta-level constant, as in Coq. It must be a **closed value** (spec
+  `to_val`, `lang.v:79-85`), and later items refer to it by name. Linking
+  unfolds each name by the spec's substitution. The program run is
+  `main []`. Duplicate names are an error.
+- **Libraries** are built into the binary (`include_str!`, ADR-13): today
+  only `prelude` (ADR-18).
+- The toy grammar (`ast.rs`, `token.rs`, old `lexer.rs`/`parser.rs`) is
+  deleted, as §1.3 planned. Its cursor and Pratt-loop style carried over.
+
+**Consequences.** `bapak fmt` output can be diffed against the Coq sources.
+The surface language (M3) will need its own grammar. Core syntax stays the
+`unsafe`-block language of ADR-6.
 
 ---
 

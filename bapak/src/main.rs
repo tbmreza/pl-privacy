@@ -1,56 +1,49 @@
-use bapak::lexer::Lexer;
-use bapak::parser::Parser;
+//! `bapak` command-line driver.
+//!
+//! ```text
+//! bapak fmt   FILE   parse FILE and print it in canonical notation
+//! bapak check FILE   parse and link FILE (Require/Definition, closedness)
+//! ```
 
-/// A small program exercising literals, `let`, assignment, `if`/`else` and a
-/// `for` loop, plus most levels of the precedence table.
-const SOURCE: &str = r#"let N = 10;
-let x = 0;
-let flag = true;
+use std::process::ExitCode;
 
-if flag && N > 3 {
-    x = x + 2 * N - 1 / 3;
-} else {
-    x = -1;
+use bapak::core::{parser, print, program};
+
+fn usage() -> ExitCode {
+    eprintln!("usage: bapak (fmt|check) FILE");
+    ExitCode::from(2)
 }
 
-for i in 1..N {
-    x = x + i * i;
-}
-
-{
-    x = !flag * x;
-}
-"#;
-
-fn main() {
-    println!("=== Source ===\n{SOURCE}\n");
-
-    let tokens = match Lexer::new(SOURCE).tokenize() {
-        Ok(tokens) => tokens,
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let [cmd, file] = args.as_slice() else {
+        return usage();
+    };
+    let src = match std::fs::read_to_string(file) {
+        Ok(s) => s,
         Err(e) => {
-            eprintln!("lex error: {e}");
-            std::process::exit(1);
+            eprintln!("{file}: {e}");
+            return ExitCode::from(2);
         }
     };
-
-    println!("=== Token stream ===");
-    for (i, tok) in tokens.iter().enumerate() {
-        println!("{i:>2}: {tok}");
-    }
-
-    println!();
-    let mut parser = Parser::new(tokens);
-    match parser.parse_program() {
-        Ok(stmts) => {
-            println!("=== AST (pretty-printed) ===");
-            for stmt in &stmts {
-                println!("{stmt}");
-                println!();
+    match cmd.as_str() {
+        "fmt" => match parser::parse_program(&src) {
+            Ok(p) => {
+                print!("{}", print::print_program(&p));
+                ExitCode::SUCCESS
             }
-        }
-        Err(e) => {
-            eprintln!("parse error: {e}");
-            std::process::exit(1);
-        }
+            Err(e) => {
+                eprintln!("{file}:{e}");
+                ExitCode::FAILURE
+            }
+        },
+        "check" => match program::load(file, &src) {
+            Ok(_) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        },
+        _ => usage(),
     }
 }
