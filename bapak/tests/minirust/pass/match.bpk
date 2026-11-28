@@ -3,12 +3,32 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   `match` on bool becomes `if`; `match` on an int literal with `_`
 //   becomes an `==` chain (typed `case` is for sums only).
 //
+
+Require Import prelude.
+
+Definition true_fn : val := λ: [], #true.
+Definition false_fn : val := λ: [], #false.
+Definition one_fn : val := λ: [], #1.
+Definition two_fn : val := λ: [], #2.
+
+Definition main : val :=
+  λ: [],
+    let: "tval" := true_fn [] in
+    (if: "tval" then print_int [#1] else print_int [#0]);;
+    let: "fval" := false_fn [] in
+    (if: "fval" then print_int [#11] else print_int [#10]);;
+    let: "oneval" := one_fn [] in
+    (if: "oneval" = #1 then print_int [#111] else print_int [#110]);;
+    let: "twoval" := two_fn [] in
+    (if: "twoval" = #1 then print_int [#1111] else print_int [#1110]).
+
 // Upstream source (verbatim, for reference while porting):
 //   | extern crate intrinsics;
 //   | use intrinsics::*;

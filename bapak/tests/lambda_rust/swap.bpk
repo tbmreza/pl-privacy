@@ -1,0 +1,12 @@
+// From the lambda-rust Coq development (BSD licence; see NOTICE).
+// upstream: theories/lang/lib/swap.v:5-11@4b96b6d
+//           (docs/lambda-rust-spec.md, Appendix B)
+// Verbatim Coq text below; parsed by bapak's core syntax (ADR-17).
+
+Definition swap : val :=
+  rec: "swap" ["p1";"p2";"len"] :=
+    if: "len" ≤ #0 then #☠
+    else let: "x" := !"p1" in
+         "p1" <- !"p2";;
+         "p2" <- "x";;
+         "swap" ["p1" +ₗ #1 ; "p2" +ₗ #1 ; "len" - #1].

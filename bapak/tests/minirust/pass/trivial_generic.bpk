@@ -3,11 +3,18 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   Template instantiated at the unit type `Π[]` (size 0).
 //
+
+(* `()` has size 0 and no cells; it is passed as the placeholder `#☠`. *)
+Definition trivial_generic : val := λ: ["_t"], #☠.
+
+Definition main : val := λ: [], trivial_generic [#☠].
+
 // Upstream source (verbatim, for reference while porting):
 //   | fn trivial_generic<T>(_t: T) {}
 //   |

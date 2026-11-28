@@ -3,11 +3,28 @@
 // commit:   d55ab41
 // expect:   trap overflow
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   INVERTED, as `overflow_add`: `i64::MIN - 1` must trap.
 //
+//   DIFFERS FROM BOTH MINIRUST AND THE SPEC (deviation D1): in the spec,
+//   integers are ℤ (lang.v:6, 17-18), so `BinOpPlus`/`BinOpMinus` never
+//   overflow and this program would print the exact result. bapak's `int` is
+//   64-bit and traps (ADR §4, D1; ADR-19). MiniRust wraps. This is the one
+//   place where the expected outcome follows a documented bapak deviation
+//   rather than the spec.
+//
+
+Require Import prelude.
+
+Definition black_box : val := λ: ["t"], "t".
+
+(* i64::MIN has no literal (D1); it is -i64::MAX - 1. *)
+Definition main : val :=
+  λ: [], print_int [black_box [#(-9223372036854775807) - #1] - #1].
+
 // Upstream source (verbatim, for reference while porting):
 //   | //@compile-flags: -Coverflow-checks=no
 //   | extern crate intrinsics;

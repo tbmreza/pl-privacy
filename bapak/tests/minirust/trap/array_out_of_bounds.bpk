@@ -3,12 +3,27 @@
 // commit:   d55ab41
 // expect:   trap abort
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   Bounds-checked indexing in std (`Vec`/array `get`) calls `__abort()`.
 //   Upstream: `fatal error: program aborted`.
 //
+
+(* Bounds-checked indexing, as M5 std will do it. *)
+Definition index : val :=
+  λ: ["a"; "len"; "i"],
+    (if: #0 ≤ "i" then (if: "i" < "len" then #☠ else __abort []) else __abort []);;
+    !("a" +ₗ "i").
+
+Definition main : val :=
+  λ: [],
+    let: "x" := Alloc #2 in
+    "x" <- #1;; "x" +ₗ #1 <- #2;;
+    let: "_y" := index ["x"; #2; #2] in
+    Free #2 "x".
+
 // Upstream source (verbatim, for reference while porting):
 //   | #[allow(unconditional_panic)]
 //   | fn main() {

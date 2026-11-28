@@ -3,12 +3,28 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  interp
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
+// seeds:    20
 //
 // Porting notes:
 //   λRust `fork` has no join. Use a std `spawn`/`join` built from `fork`
 //   and an SC flag, as in RustBelt's spawn library.
 //
+
+Require Import prelude.
+
+Definition thread : val := λ: ["data"], print_int [#1].
+
+Definition main : val :=
+  λ: [],
+    (* `&()`: a zero-sized allocation, which is the spec's `new [#0]`
+       (B.3): a dangling location that is never accessed. *)
+    let: "data" := new [#0] in
+    let: "h" := spawn [λ: ["c"], thread ["data"];; finish ["c"; #☠]] in
+    join ["h"];;
+    delete [#0; "data"].
+
 // Upstream source (verbatim, for reference while porting):
 //   | extern crate intrinsics;
 //   | use intrinsics::*;

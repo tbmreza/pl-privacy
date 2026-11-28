@@ -3,11 +3,22 @@
 // commit:   d55ab41
 // expect:   ub out-of-bounds
 // backend:  interp
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   Read through `p.(-1)` of a fresh block.
 //
+//   Upstream's array is `[(); 2]`, which has size 0; `Alloc #0` is itself stuck
+//   in λRust (`AllocS` needs `0 < n`, lang.v:318-324). The port uses two int
+//   cells. As in ub/out_of_bounds, the offset is fine and the read is UB.
+//
+
+Definition main : val :=
+  λ: [],
+    let: "a" := Alloc #2 in
+    !("a" +ₗ #(-1)).
+
 // Upstream source (verbatim, for reference while porting):
 //   | #[test]
 //   | fn negative_index() {

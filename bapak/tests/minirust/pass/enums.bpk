@@ -3,13 +3,37 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   Partial: port only `test_uninhabited_variant` and `no_variant`
 //   (`!` is the empty sum `Σ[]`). The `repr`, cast and discriminant-layout
 //   parts have no λRust counterpart.
 //
+//   `unreachable!()` is `__abort []`.
+//
+
+Require Import prelude.
+
+(* A sum Σ[τ0; τ1] is one tag cell plus the largest payload (ADR-9). Here
+   every payload is () or ! (size 0), so a value is just its tag cell.
+   Writing variant i is `e <-{Σ i} ()` = `e <- #i` (notation.v:102). *)
+Definition main : val :=
+  λ: [],
+    (* test_uninhabited_variant: Result<(), !> = Ok(()) *)
+    let: "x" := Alloc #1 in
+    "x" <- #0;;
+    (case: !"x" of [#☠; __abort []]);;
+    (* Result<!, ()> = Err(()) *)
+    let: "y" := Alloc #1 in
+    "y" <- #1;;
+    (case: !"y" of [__abort []; #☠]);;
+    (* no_variant: Option<Void> = None *)
+    let: "z" := Alloc #1 in
+    "z" <- #0;;
+    Free #1 "x";; Free #1 "y";; Free #1 "z".
+
 // Upstream source (verbatim, for reference while porting):
 //   | #![feature(never_type)]
 //   |

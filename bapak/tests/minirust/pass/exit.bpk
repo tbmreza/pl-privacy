@@ -3,11 +3,20 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   `exit()` becomes `__exit(0)`; the following print must not run.
 //
+
+Require Import prelude.
+
+Definition main : val :=
+  λ: [],
+    __exit [#0];;
+    print_int [#43].
+
 // Upstream source (verbatim, for reference while porting):
 //   | extern crate intrinsics;
 //   | use intrinsics::*;

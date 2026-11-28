@@ -3,11 +3,29 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   Direct port; `i64` is bapak's `int` (ADR-9).
 //
+//   Ported: `x * 2` is the prelude's `mul` (λRust has no multiplication,
+//   spec §1.2).
+//
+
+Require Import prelude.
+
+Definition double : val := λ: ["x"], mul ["x"; #2].
+
+Definition main : val :=
+  λ: [],
+    let: "x" := Alloc #1 in
+    "x" <- #23;;
+    "x" <- !"x" + #3;;
+    "x" <- double [!"x"];;
+    print_int [!"x"];;
+    Free #1 "x".
+
 // Upstream source (verbatim, for reference while porting):
 //   | extern crate intrinsics;
 //   | use intrinsics::*;

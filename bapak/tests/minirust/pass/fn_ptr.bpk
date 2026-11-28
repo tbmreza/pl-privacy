@@ -3,12 +3,24 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   Function values are closed `funrec`s, i.e. C function pointers.
 //   Upstream asserts `f(1, 2) == 3`; we print the result instead.
 //
+
+Require Import prelude.
+
+Definition add : val := λ: ["a"; "b"], "a" + "b".
+
+Definition main : val :=
+  λ: [],
+    let: "f" := add in
+    assert ["f" [#1; #2] = #3];;
+    print_int ["f" [#1; #2]].
+
 // Upstream source (verbatim, for reference while porting):
 //   | fn add(a: i32, b:i32) -> i32 {
 //   |     a + b

@@ -3,7 +3,8 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   Adapt: hoist the nested `fn` items to top level (bapak has no nested items).
@@ -11,6 +12,42 @@
 //   `const fn foo` becomes an ordinary fn; `*&i` is a shared borrow of the
 //   parameter's cell inside a lifetime block. `u8`/`i16` become `int`.
 //
+//   Ported: `*` is the prelude's `mul` (λRust has no multiplication,
+//   spec §1.2).
+//
+
+Require Import prelude.
+
+Definition increment : val := λ: ["x"], "x" + #1.
+Definition call : val := λ: [], increment [#1].
+
+Definition fact : val :=
+  rec: "fact" ["n"] := if: "n" = #0 then #1 else mul ["n"; "fact" ["n" - #1]].
+Definition factorial_recursive : val := λ: [], fact [#10].
+
+(* One untyped `id` serves both instantiations (ADR-5: generics are
+   meta-level). The pair (i16, bool) is a 2-cell block. *)
+Definition id : val := λ: ["t"], "t".
+Definition call_generic : val :=
+  λ: [],
+    let: "p" := Alloc #2 in
+    "p" <- id [#42];; "p" +ₗ #1 <- id [#true];; "p".
+
+(* `*&i`: the parameter is put in a cell, borrowed and read back. *)
+Definition foo : val :=
+  λ: ["i"],
+    let: "c" := Alloc #1 in "c" <- "i";;
+    let: "r" := !"c" + #1 in Free #1 "c";; "r".
+Definition const_fn_call : val := λ: [], let: "x" := #5 + foo [#5] in "x".
+
+Definition main : val :=
+  λ: [],
+    print_int [call []];;
+    let: "g" := call_generic [] in print_int [!"g"];; Free #2 "g";;
+    let: "g" := call_generic [] in print_bool [!("g" +ₗ #1)];; Free #2 "g";;
+    print_int [factorial_recursive []];;
+    print_int [const_fn_call []].
+
 // Upstream source (verbatim, for reference while porting):
 //   | // taken from https://github.com/rust-lang/miri/blob/master/tests/pass/calls.rs
 //   |

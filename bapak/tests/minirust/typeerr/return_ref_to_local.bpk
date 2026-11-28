@@ -3,7 +3,8 @@
 // commit:   d55ab41
 // expect:   type-error lifetime
 // backend:  check
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   placeholder (needs the M2 type checker; the core-λRust twin in
+//           ub/ is ported)
 //
 // Porting notes:
 //   Safe twin of ub/use_after_free: return `&'a int` into a cell that is

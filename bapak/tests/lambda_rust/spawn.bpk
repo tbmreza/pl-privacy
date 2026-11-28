@@ -1,0 +1,25 @@
+// From the lambda-rust Coq development (BSD licence; see NOTICE).
+// upstream: theories/lang/lib/spawn.v:9-28@4b96b6d
+//           (docs/lambda-rust-spec.md, Appendix B)
+// Verbatim Coq text below; parsed by bapak's core syntax (ADR-17).
+
+Definition spawn : val :=
+  λ: ["f"],
+    let: "c" := Alloc #2 in
+    "c" <- #0;; (* Initialize "sent" field to 0 (non-atomically). *)
+    Fork ("f" ["c"]);;
+    "c".
+Definition finish : val :=
+  λ: ["c"; "v"],
+    "c" +ₗ #1 <- "v";; (* Store data (non-atomically). *)
+    "c" <-ˢᶜ #1;; (* Signal that we finished (atomically!) *)
+    #☠.
+Definition join : val :=
+  rec: "join" ["c"] :=
+    if: !ˢᶜ"c" then
+      (* The thread finished, we can non-atomically load the data. *)
+      let: "v" := !("c" +ₗ #1) in
+      Free #2 "c";;
+      "v"
+    else
+      "join" ["c"].

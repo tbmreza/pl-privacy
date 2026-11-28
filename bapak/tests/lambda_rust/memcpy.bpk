@@ -1,0 +1,10 @@
+// From the lambda-rust Coq development (BSD licence; see NOTICE).
+// upstream: theories/lang/lib/memcpy.v:5-9@4b96b6d
+//           (docs/lambda-rust-spec.md, Appendix B)
+// Verbatim Coq text below; parsed by bapak's core syntax (ADR-17).
+
+Definition memcpy : val :=
+  rec: "memcpy" ["dst";"len";"src"] :=
+    if: "len" ≤ #0 then #☠
+    else "dst" <- !"src";;
+         "memcpy" ["dst" +ₗ #1 ; "len" - #1 ; "src" +ₗ #1].

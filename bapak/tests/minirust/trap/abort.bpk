@@ -3,11 +3,15 @@
 // commit:   d55ab41
 // expect:   trap abort
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   A program that calls `__abort()` immediately.
 //
+
+Definition main : val := λ: [], __abort [].
+
 // Upstream source (verbatim, for reference while porting):
 //   | #[test]
 //   | fn abort() {

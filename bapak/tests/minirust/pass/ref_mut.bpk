@@ -3,12 +3,27 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   As `ref`, with a mutable borrow. Reading `x` after the write needs the
 //   borrow's lifetime to end first (`endlft` unblocks `x`).
 //
+
+Require Import prelude.
+
+Definition main : val :=
+  λ: [],
+    let: "x" := Alloc #1 in
+    "x" <- #2;;
+    Newlft;;
+    let: "y" := "x" in
+    "y" <- #3;;
+    Endlft;;
+    print_int [!"x"];;
+    Free #1 "x".
+
 // Upstream source (verbatim, for reference while porting):
 //   | extern crate intrinsics;
 //   | use intrinsics::*;

@@ -3,11 +3,27 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   Allocate, write, read back, free. Exercises `new`/`delete` with n > 1.
 //
+
+Require Import prelude.
+
+Definition main : val :=
+  λ: [],
+    (* dynamic_memory *)
+    let: "p" := Alloc #4 in
+    "p" <- #42;;
+    let: "v" := !"p" in
+    assert ["v" = #42];;
+    Free #4 "p";;
+    (* dealloc_success *)
+    let: "q" := Alloc #4 in
+    Free #4 "q".
+
 // Upstream source (verbatim, for reference while porting):
 //   | #[test]
 //   | fn dynamic_memory() {

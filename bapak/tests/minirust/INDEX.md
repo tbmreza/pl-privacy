@@ -1,9 +1,19 @@
 # MiniRust test triage
 
 Every test in MiniRust at commit `d55ab41`, with what bapak does with it.
-Generated once; edit by hand from here on. A test is **ported** (a placeholder
+Generated once; edit by hand from here on. A test is **ported** (a bapak test
 exists here), **skip** (no λRust counterpart) or **deferred** (depends on a
 feature bapak has not decided on yet).
+
+**State of the ported tests (M1).** Every `pass/`, `trap/` and `ub/` test is
+written in core λRust (`layer: core`, ADR-20) and runs in `cargo test`
+(`tests/minirust.rs`). The two `typeerr/` tests stay placeholders until the
+M2 type checker exists; their core twins in `ub/` run.
+
+Where MiniRust and the λRust spec (`docs/lambda-rust-spec.md`) disagree, the
+test follows the spec and says so in a `SPEC DIFFERS FROM MINIRUST` note.
+Such tests are marked † below. Tests that use a prelude helper in place of a
+missing λRust operation (`*`, old-value CAS) are marked ‡ (ADR-18).
 
 ## `tooling/minimize/tests` (Rust programs)
 
@@ -18,9 +28,9 @@ feature bapak has not decided on yet).
 | `pass/align.rs` | skip | alignment; λRust memory is cells with no alignment |
 | `pass/align_of_val.rs` | skip | alignment; λRust memory is cells with no alignment |
 | `pass/array.rs` | ported | [`pass/array`](pass/array.bpk) |
-| `pass/atomic.rs` | ported | [`pass/atomic`](pass/atomic.bpk) |
+| `pass/atomic.rs` | ported | [`pass/atomic`](pass/atomic.bpk) ‡ |
 | `pass/bool.rs` | ported | [`pass/bool`](pass/bool.bpk) |
-| `pass/calls.rs` | ported | [`pass/calls`](pass/calls.bpk) |
+| `pass/calls.rs` | ported | [`pass/calls`](pass/calls.bpk) ‡ |
 | `pass/casts.rs` | skip | integer width casts; bapak has a single integer type |
 | `pass/catch_unwind.rs` | skip | unwinding/`catch_unwind`; λRust has no unwinding |
 | `pass/closure.rs` | skip | closures/iterators; not in λRust (ADR-3) |
@@ -36,7 +46,7 @@ feature bapak has not decided on yet).
 | `pass/fn_ptr.rs` | ported | [`pass/fn_ptr`](pass/fn_ptr.bpk) |
 | `pass/generic_promoted.rs` | skip | consts/statics/globals; λRust has no global memory |
 | `pass/generics.rs` | ported | [`pass/generics`](pass/generics.bpk) |
-| `pass/i64.rs` | ported | [`pass/i64`](pass/i64.bpk) |
+| `pass/i64.rs` | ported | [`pass/i64`](pass/i64.bpk) ‡ |
 | `pass/if.rs` | ported | [`pass/if`](pass/if.bpk) |
 | `pass/intrinsic_alloc_dealloc.rs` | ported | [`pass/alloc_dealloc`](pass/alloc_dealloc.bpk) |
 | `pass/iter.rs` | skip | closures/iterators; not in λRust (ADR-3) |
@@ -47,7 +57,7 @@ feature bapak has not decided on yet).
 | `pass/never.rs` | skip | rustc/MIR translation detail (minimizer regression test) |
 | `pass/no_provenance_zero_sized.rs` | skip | zero-sized-type corner cases specific to Rust's layout |
 | `pass/nullary_op.rs` | skip | alignment; λRust memory is cells with no alignment |
-| `pass/ops.rs` | ported | [`pass/ops`](pass/ops.bpk) |
+| `pass/ops.rs` | ported | [`pass/ops`](pass/ops.bpk) ‡ (partial) |
 | `pass/overflow.rs` | ported | [`trap/overflow_add`](trap/overflow_add.bpk), [`trap/overflow_sub`](trap/overflow_sub.bpk) |
 | `pass/packed.rs` | skip | alignment; λRust memory is cells with no alignment |
 | `pass/ptr.rs` | skip | pointer provenance and int↔ptr casts; λRust locations are abstract |
@@ -77,7 +87,7 @@ feature bapak has not decided on yet).
 | `ub/assume.rs` | skip | validity-on-creation UB (enum tags, bools, refs, assume); λRust has none |
 | `ub/catch_unwind.rs` | skip | unwinding/`catch_unwind`; λRust has no unwinding |
 | `ub/dangling_vtable.rs` | skip | traits, trait objects or vtables; not in λRust |
-| `ub/deref_dangling_ref.rs` | ported | [`ub/dangling_ref_read`](ub/dangling_ref_read.bpk), [`typeerr/free_while_borrowed`](typeerr/free_while_borrowed.bpk) |
+| `ub/deref_dangling_ref.rs` | ported | [`ub/dangling_ref_read`](ub/dangling_ref_read.bpk) †: a dangling reference is not UB in λRust, so the port reads through it; [`typeerr/free_while_borrowed`](typeerr/free_while_borrowed.bpk) (placeholder until M2) |
 | `ub/deref_null_ref.rs` | skip | pointer provenance and int↔ptr casts; λRust locations are abstract |
 | `ub/deref_unaligned_ref.rs` | skip | alignment; λRust memory is cells with no alignment |
 | `ub/destroy_prov.rs` | skip | pointer provenance and int↔ptr casts; λRust locations are abstract |
@@ -93,7 +103,7 @@ feature bapak has not decided on yet).
 | `ub/ptr_byte_order_matters.rs` | skip | pointer provenance and int↔ptr casts; λRust locations are abstract |
 | `ub/ptr_offset_from_unsigned.rs` | skip | pointer provenance and int↔ptr casts; λRust locations are abstract |
 | `ub/ptr_offset_not_multiple.rs` | skip | pointer provenance and int↔ptr casts; λRust locations are abstract |
-| `ub/return_ref_to_local.rs` | ported | [`ub/use_after_free`](ub/use_after_free.bpk), [`typeerr/return_ref_to_local`](typeerr/return_ref_to_local.bpk) |
+| `ub/return_ref_to_local.rs` | ported | [`ub/use_after_free`](ub/use_after_free.bpk), [`typeerr/return_ref_to_local`](typeerr/return_ref_to_local.bpk) (placeholder until M2) |
 | `ub/slice_dangling.rs` | skip | slices, `str` and wide pointers; not in λRust |
 | `ub/unaligned.rs` | skip | alignment; λRust memory is cells with no alignment |
 | `ub/unaligned_zst.rs` | skip | zero-sized-type corner cases specific to Rust's layout |
@@ -119,11 +129,11 @@ porting notes.
 | `call.rs` | skip | call-ABI mismatch checks; bapak's checker rules these out statically |
 | `calling_convention.rs` | skip | call-ABI mismatch checks; bapak's checker rules these out statically |
 | `catch_unwind.rs` | skip | unwinding/`catch_unwind`; λRust has no unwinding |
-| `compare_exchange.rs` | ported | [`pass/compare_exchange`](pass/compare_exchange.bpk) (compare_exchange_success) |
+| `compare_exchange.rs` | ported | [`pass/compare_exchange`](pass/compare_exchange.bpk) (compare_exchange_success) †: λRust `CAS` returns a bool, so the expected stdout is `1 1 1 0`, not `1 0 1 1` |
 | `compute_align.rs` | skip | alignment; λRust memory is cells with no alignment |
 | `compute_size.rs` | skip | layout/`repr`/niche details; λRust sums have one tag cell |
 | `concurrency.rs` | ported | [`pass/arbitrary_order`](pass/arbitrary_order.bpk) (arbitrary_order) |
-| `data_race.rs` | ported | [`pass/race_free_accesses`](pass/race_free_accesses.bpk) (atomic_load_atomic_load, atomic_load_atomic_store, atomic_store_atomic_store, atomic_load_non_atomic_load, non_atomic_load_non_atomic_load), [`ub/data_race`](ub/data_race.bpk) (atomic_load_non_atomic_store, atomic_store_non_atomic_load, atomic_store_non_atomic_store, non_atomic_load_non_atomic_store, non_atomic_store_non_atomic_store) |
+| `data_race.rs` | ported | [`pass/race_free_accesses`](pass/race_free_accesses.bpk) (atomic_load_atomic_load, atomic_load_atomic_store, atomic_store_atomic_store, atomic_load_non_atomic_load, non_atomic_load_non_atomic_load), one file per racing pair: [`ub/data_race_atomic_load_non_atomic_store`](ub/data_race_atomic_load_non_atomic_store.bpk), [`ub/data_race_atomic_store_non_atomic_load`](ub/data_race_atomic_store_non_atomic_load.bpk), [`ub/data_race_atomic_store_non_atomic_store`](ub/data_race_atomic_store_non_atomic_store.bpk), [`ub/data_race_non_atomic_load_non_atomic_store`](ub/data_race_non_atomic_load_non_atomic_store.bpk), [`ub/data_race_non_atomic_store_non_atomic_store`](ub/data_race_non_atomic_store_non_atomic_store.bpk). All ten pairs checked against `nonracing_accesses`; spec and MiniRust agree |
 | `dereferenceable.rs` | skip | validity-on-creation UB (enum tags, bools, refs, assume); λRust has none |
 | `enum_discriminant.rs` | skip | layout/`repr`/niche details; λRust sums have one tag cell |
 | `enum_downcast.rs` | skip | layout/`repr`/niche details; λRust sums have one tag cell |
@@ -136,7 +146,7 @@ porting notes.
 | `locks.rs` | skip | MiniRust lock intrinsics' argument checking; bapak locks are a std library |
 | `main.rs` | skip | MiniRust's Rust builder API |
 | `mod.rs` | skip | MiniRust's Rust builder API |
-| `negative_index.rs` | ported | [`ub/negative_index`](ub/negative_index.bpk) (negative_index) |
+| `negative_index.rs` | ported | [`ub/negative_index`](ub/negative_index.bpk) (negative_index): `[(); 2]` becomes two int cells, since `Alloc #0` is stuck |
 | `no_preserve_padding.rs` | skip | layout/`repr`/niche details; λRust sums have one tag cell |
 | `no_preserve_prov.rs` | skip | pointer provenance and int↔ptr casts; λRust locations are abstract |
 | `null.rs` | skip | pointer provenance and int↔ptr casts; λRust locations are abstract |
@@ -144,7 +154,7 @@ porting notes.
 | `place_mention.rs` | skip | rustc/MIR translation detail (minimizer regression test) |
 | `print.rs` | skip | MiniRust print intrinsic checks; bapak print is a std library |
 | `ptr.rs` | skip | pointer provenance and int↔ptr casts; λRust locations are abstract |
-| `ptr_offset.rs` | ported | [`ub/out_of_bounds`](ub/out_of_bounds.bpk) (ptr_offset_out_of_bounds, ptr_offset_inbounds) |
+| `ptr_offset.rs` | ported | [`ub/out_of_bounds`](ub/out_of_bounds.bpk) (ptr_offset_out_of_bounds, ptr_offset_inbounds) †: `+ₗ` never fails in λRust, so the port accesses the pointer |
 | `ptr_offset_from.rs` | skip | pointer provenance and int↔ptr casts; λRust locations are abstract |
 | `raw_eq.rs` | skip | layout/`repr`/niche details; λRust sums have one tag cell |
 | `return_.rs` | skip | MiniRust well-formedness of its own IR; bapak's equivalents are parser/checker tests |

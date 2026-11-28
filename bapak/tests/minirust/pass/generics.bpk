@@ -3,12 +3,28 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   No `impl` blocks or traits: `foo` becomes a free template
 //   `fn foo<T>(a: &A<T>)`, instantiated at `int` only (print needs `int`).
 //
+
+Require Import prelude.
+
+(* `A<T>` is a one-cell block; `foo` takes `&A<T>` (ADR-5: the generic
+   parameter has no runtime trace). *)
+Definition foo : val := λ: ["self"], print_int [!"self"].
+
+Definition main : val :=
+  λ: [],
+    let: "a" := Alloc #1 in
+    "a" <- #20;;
+    "a" <- !"a" + #1;;
+    foo ["a"];;
+    Free #1 "a".
+
 // Upstream source (verbatim, for reference while porting):
 //   | extern crate intrinsics;
 //   | use intrinsics::*;

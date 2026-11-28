@@ -3,13 +3,52 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   Partial: keep only the `-x`, `+`, `-`, `*` and `==` assertions on `int`.
 //   Drop `/`, `%`, shifts, bitwise `!` and the `u32`/`i32` bounds cases
 //   (λRust has `+ - ≤ ==` only; see open question on division).
 //
+//   Ported: negation is `#0 - x` (prelude `neg`), `*` is prelude `mul`, and the
+//   comparisons are derived from `≤` and `=`. The bool operators are the
+//   prelude-style `and`/`or`/`xor`/`not` on 0/1 (lit_of_bool, lang.v:171-175).
+//   The bool and int comparison asserts from the end of upstream are included.
+//   `cmp`, `checked_*` and `overflowing_*` are dropped: they need `Ordering`,
+//   `Option` or wrapping, which bapak does not have.
+//
+
+Require Import prelude.
+
+Definition black_box : val := λ: ["t"], "t".
+Definition and : val := λ: ["a"; "b"], if: "a" then "b" else #false.
+Definition or : val := λ: ["a"; "b"], if: "a" then #true else "b".
+Definition xor : val := λ: ["a"; "b"], if: "a" then not ["b"] else "b".
+
+Definition main : val :=
+  λ: [],
+    assert [neg [black_box [#(-42)]] = #42];;
+    assert [black_box [#12] + #30 = #42];;
+    assert [black_box [#55] - #13 = #42];;
+    assert [mul [black_box [#7]; #6] = #42];;
+    (* 10 > 2, 10 >= 2, !(10 < 2), !(10 <= 2), !(10 == 2), 10 != 2 *)
+    assert [not [black_box [#10] ≤ #2]];;
+    assert [#2 ≤ black_box [#10]];;
+    assert [not [black_box [#10] < #2]];;
+    assert [not [black_box [#10] ≤ #2]];;
+    assert [not [black_box [#10] = #2]];;
+    assert [not [black_box [#10] = #2]];;
+    (* bool &, |, ^, <, <=, ==, >=, > *)
+    assert [and [black_box [#true]; #true]];;
+    assert [or [black_box [#false]; #true]];;
+    assert [xor [black_box [#false]; #true]];;
+    assert [black_box [#false] < #true];;
+    assert [black_box [#false] ≤ #true];;
+    assert [black_box [#false] = #false];;
+    assert [#false ≤ black_box [#true]];;
+    assert [not [black_box [#true] ≤ #false]].
+
 // Upstream source (verbatim, for reference while porting):
 //   | use std::cmp::Ordering;
 //   |

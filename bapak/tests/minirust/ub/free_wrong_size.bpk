@@ -3,11 +3,18 @@
 // commit:   d55ab41
 // expect:   ub bad-free
 // backend:  interp
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   `p = new(4)`; `delete(5, p)`. λRust `free` must name exactly the block.
 //
+
+Definition main : val :=
+  λ: [],
+    let: "p" := Alloc #4 in
+    Free #5 "p".
+
 // Upstream source (verbatim, for reference while porting):
 //   | #[test]
 //   | fn mem_dealloc_wrong_size() {

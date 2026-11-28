@@ -3,13 +3,38 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  interp
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   SC load/store map to `*ˢᶜ p` / `p :=ˢᶜ v`. λRust has no fetch_add or
 //   fetch_sub: implement them in std as CAS loops. CAS returns a bool in
 //   λRust, so the std wrapper must return the old value to match upstream.
 //
+//   Ported: `atomic_load`/`atomic_store` are `!ˢᶜ` / `<-ˢᶜ`. The read-modify-write
+//   operations are the prelude's CAS loops (ADR-18), which return the old value
+//   as upstream's do.
+//
+
+Require Import prelude.
+
+Definition main : val :=
+  λ: [],
+    let: "x" := Alloc #1 in
+    "x" <- #1;;
+    print_int [!ˢᶜ"x"];;
+    "x" <-ˢᶜ #2;;
+    print_int [!"x"];;
+    let: "v" := compare_exchange ["x"; #2; #3] in
+    print_int [!"x"];; print_int ["v"];;
+    let: "v" := compare_exchange ["x"; #2; #4] in
+    print_int [!"x"];; print_int ["v"];;
+    let: "v" := fetch_add ["x"; #3] in
+    print_int [!"x"];; print_int ["v"];;
+    let: "v" := fetch_sub ["x"; #4] in
+    print_int [!"x"];; print_int ["v"];;
+    Free #1 "x".
+
 // Upstream source (verbatim, for reference while porting):
 //   | extern crate intrinsics;
 //   | use intrinsics::*;

@@ -3,13 +3,30 @@
 // commit:   d55ab41
 // expect:   ub use-after-free
 // backend:  interp
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   λRust has no stack: a local is a `new(1)` cell that is `delete`d at
 //   scope end. Returning a raw pointer to it and reading through the pointer
 //   reads a freed block. Safe twin: typeerr/return_ref_to_local.
 //
+
+Require Import prelude.
+
+Definition dangling : val :=
+  λ: [],
+    let: "x" := Alloc #1 in
+    "x" <- #2;;
+    Free #1 "x";; (* end of x's scope *)
+    "x".
+
+Definition main : val :=
+  λ: [],
+    let: "x" := dangling [] in
+    let: "y" := !"x" in
+    print_int ["y"].
+
 // Upstream source (verbatim, for reference while porting):
 //   | #![allow(dangling_pointers_from_locals)]
 //   | extern crate intrinsics;

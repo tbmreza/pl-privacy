@@ -3,12 +3,26 @@
 // commit:   d55ab41
 // expect:   ub out-of-bounds
 // backend:  interp
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   λRust offsets (`p.n`) never fail; only the access is UB. Port:
 //   `p = new(4)`, read `*(p.5)`.
 //
+//   SPEC DIFFERS FROM MINIRUST: upstream's UB is the in-bounds `ptr_offset`
+//   itself. In λRust `+ₗ` never fails (`BinOpOffset`, `shift_loc`,
+//   lang.v:177, 233-234), so computing `p +ₗ #5` (or `p +ₗ` any amount) is
+//   fine. Only the access is UB. The port therefore reads through the
+//   pointer. Both upstream tests (offset 5, offset usize::MAX) reduce to this.
+//
+
+Definition main : val :=
+  λ: [],
+    let: "p" := Alloc #1 in
+    let: "q" := "p" +ₗ #5 in
+    !"q".
+
 // Upstream source (verbatim, for reference while porting):
 //   | #[test]
 //   | fn ptr_offset_out_of_bounds() {

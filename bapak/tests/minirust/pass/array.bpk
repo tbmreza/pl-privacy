@@ -3,12 +3,40 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   `[int; 4]` is `Π[int, int, int, int]`; constant indexing is a constant
 //   offset. Array `==` asserts become field-wise comparisons.
 //
+
+Require Import prelude.
+
+(* x.(i) = v, for an array of ints stored one per cell. *)
+Definition at_eq : val :=
+  λ: ["x"; "i"; "v"], !("x" +ₗ "i") = "v".
+
+Definition and : val :=
+  λ: ["a"; "b"], if: "a" then "b" else #false.
+
+Definition array_eq4 : val :=
+  λ: ["x"; "a"; "b"; "c"; "d"],
+    and [and [at_eq ["x"; #0; "a"]; at_eq ["x"; #1; "b"]];
+         and [at_eq ["x"; #2; "c"]; at_eq ["x"; #3; "d"]]].
+
+Definition main : val :=
+  λ: [],
+    let: "x" := Alloc #4 in
+    "x" <- #3;; "x" +ₗ #1 <- #2;; "x" +ₗ #2 <- #1;; "x" +ₗ #3 <- #0;;
+    print_int [!("x" +ₗ #3)];;
+    print_int [!("x" +ₗ #2)];;
+    print_int [!("x" +ₗ #1)];;
+    print_int [!"x"];;
+    assert [array_eq4 ["x"; #3; #2; #1; #0]];;
+    assert [not [array_eq4 ["x"; #0; #1; #2; #3]]];;
+    Free #4 "x".
+
 // Upstream source (verbatim, for reference while porting):
 //   | extern crate intrinsics;
 //   | use intrinsics::*;
