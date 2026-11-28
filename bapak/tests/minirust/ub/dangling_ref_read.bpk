@@ -3,7 +3,8 @@
 // commit:   d55ab41
 // expect:   ub use-after-free
 // backend:  interp
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   λRust has no validity UB for references: creating or holding a dangling
@@ -11,6 +12,22 @@
 //   `unsafe`, then read through the reference. Safe twin:
 //   typeerr/free_while_borrowed.
 //
+//   SPEC DIFFERS FROM MINIRUST: upstream's UB is the *existence* of a dangling
+//   reference (validity of `&S`). The spec has no such rule: a dangling
+//   location is an ordinary value, and only the read is stuck (`ReadNa1S` needs
+//   `σ !! l = Some _`, lang.v:250-255). So this port reads through the dangling
+//   pointer.
+//
+
+Definition main : val :=
+  λ: [],
+    let: "x" := Alloc #1 in
+    "x" <- #0;;
+    Newlft;;
+    let: "r" := "x" in
+    Free #1 "x";;
+    !"r".
+
 // Upstream source (verbatim, for reference while porting):
 //   | #[repr(C)]
 //   | struct S {

@@ -3,11 +3,23 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   Direct port. `if` on the result of a bool-returning call.
 //
+
+Require Import prelude.
+
+Definition true_fn : val := λ: [], #true.
+Definition false_fn : val := λ: [], #false.
+
+Definition main : val :=
+  λ: [],
+    (if: true_fn [] then print_int [#1] else print_int [#0]);;
+    (if: false_fn [] then print_int [#11] else print_int [#10]).
+
 // Upstream source (verbatim, for reference while porting):
 //   | extern crate intrinsics;
 //   | use intrinsics::*;

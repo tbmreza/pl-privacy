@@ -3,11 +3,18 @@
 // commit:   d55ab41
 // expect:   ub bad-free
 // backend:  interp
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   `p = new(4)`; `delete(3, p.1)`.
 //
+
+Definition main : val :=
+  λ: [],
+    let: "p" := Alloc #4 in
+    Free #3 ("p" +ₗ #1).
+
 // Upstream source (verbatim, for reference while porting):
 //   | #[test]
 //   | fn mem_dealloc_not_beginning() {

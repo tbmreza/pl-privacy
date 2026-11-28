@@ -3,12 +3,43 @@
 // commit:   d55ab41
 // expect:   pass-nondet
 // backend:  interp
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
+// seeds:    60
 //
 // Porting notes:
 //   Probabilistic. The harness runs the program under many scheduler seeds
 //   and requires that both final values `1` and `2` are observed.
 //
+//   Ported: `arbitrary_order.stdout` lists both outcomes, separated by
+//   `--- or ---`; the harness requires every run to print one of them and both
+//   to be seen.
+//
+
+Require Import prelude.
+
+(* Upstream's two globals are cells allocated by main (λRust has no global
+   memory). The lock is the spec's spin lock (B.4). *)
+Definition write_1 : val :=
+  λ: ["lock"; "cell"; "c"],
+    acquire ["lock"];;
+    "cell" <- #1;;
+    release ["lock"];;
+    finish ["c"; #☠].
+
+Definition main : val :=
+  λ: [],
+    let: "lock" := Alloc #1 in mklock_unlocked ["lock"];;
+    let: "cell" := Alloc #1 in "cell" <- #0;;
+    let: "h" := spawn [λ: ["c"], write_1 ["lock"; "cell"; "c"]] in
+    acquire ["lock"];;
+    "cell" <- #2;;
+    release ["lock"];;
+    join ["h"];;
+    print_int [!"cell"];;
+    Free #1 "cell";;
+    Free #1 "lock".
+
 // Upstream source (verbatim, for reference while porting):
 //   | #[test]
 //   | fn arbitrary_order() {

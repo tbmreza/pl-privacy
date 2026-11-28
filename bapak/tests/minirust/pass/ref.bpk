@@ -3,12 +3,29 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   Local `x` is a `new(1)` cell; `&x` is a shared borrow inside an explicit
 //   lifetime block (`newlft`/`endlft`).
 //
+//   `Newlft`/`Endlft` are `#☠` and `Skip` operationally (lang.v:646-647); they
+//   are kept so the typed port (M2) has the lifetime in place.
+//
+
+Require Import prelude.
+
+Definition main : val :=
+  λ: [],
+    let: "x" := Alloc #1 in
+    "x" <- #2;;
+    Newlft;;
+    let: "y" := "x" in
+    print_int [!"y"];;
+    Endlft;;
+    Free #1 "x".
+
 // Upstream source (verbatim, for reference while porting):
 //   | extern crate intrinsics;
 //   | use intrinsics::*;

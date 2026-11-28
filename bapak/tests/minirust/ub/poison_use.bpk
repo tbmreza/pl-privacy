@@ -3,13 +3,27 @@
 // commit:   d55ab41
 // expect:   ub poison
 // backend:  interp
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   Adapted. Upstream's UB is a typed load of an invalid bool; λRust loads are
 //   untyped and copying poison is fine. Port: read a fresh `new(1)` cell and
 //   use it in `+` or `if`, which gets stuck.
 //
+//   SPEC DIFFERS FROM MINIRUST: upstream's UB is the load itself (a typed
+//   load of uninitialised memory). In the spec, loads are untyped:
+//   `init_mem` fills a new block with `☠` (lang.v:182-186), `ReadNa*S`
+//   returns it without complaint, and only the `+` is stuck, because
+//   `BinOpS` has no rule for `☠` (lang.v:222-234).
+//
+
+Definition main : val :=
+  λ: [],
+    let: "c" := Alloc #1 in
+    let: "v" := !"c" in
+    "v" + #1.
+
 // Upstream source (verbatim, for reference while porting):
 //   | #[test]
 //   | fn uninit_read() {

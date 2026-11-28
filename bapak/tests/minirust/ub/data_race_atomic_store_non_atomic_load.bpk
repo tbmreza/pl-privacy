@@ -1,0 +1,49 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minitest/src/tests/data_race.rs :: atomic_store_non_atomic_load
+// commit:   d55ab41
+// expect:   ub data-race
+// backend:  interp
+// status:   ported
+// layer:    core
+// seeds:    200
+//
+// Porting notes:
+//   One racing pair from upstream's access matrix: SC write / non-atomic read.
+//   Checked against the spec: `nonracing_accesses` (races.v:62-67) holds
+//   only for SC/SC and read/read, so this pair races, and spec and MiniRust
+//   agree. The interpreter reports it when both accesses are pending at
+//   once (races.v:69-71, sound by `safe_nonracing`, races.v:187-190).
+//   Probabilistic: the harness runs many seeds and requires the race to be
+//   reported at least once.
+//   (Split out of the former ub/data_race placeholder, one file per pair.)
+
+Require Import prelude.
+
+(* The child waits for "go" so that both accesses are likely to be pending
+   at the same time. *)
+Definition main : val :=
+  λ: [],
+    let: "l" := Alloc #1 in "l" <- #0;;
+    let: "go" := Alloc #1 in "go" <-ˢᶜ #0;;
+    let: "h" :=
+      spawn [λ: ["c"],
+        (rec: "wait" [] := if: !ˢᶜ"go" then #☠ else "wait" []) [];;
+        "l" <-ˢᶜ #1;;
+        finish ["c"; #☠]] in
+    "go" <-ˢᶜ #1;;
+    !"l";;
+    join ["h"];;
+    Free #1 "go";;
+    Free #1 "l".
+
+// Upstream source (verbatim, for reference while porting):
+//   | #[test]
+//   | fn atomic_store_non_atomic_load() {
+//   |     let p = racy_program(
+//   |         AccessPattern(AccessType::Store, Atomicity::Atomic),
+//   |         AccessPattern(AccessType::Load, Atomicity::None),
+//   |     );
+//   |
+//   |     assert!(has_data_race::<BasicMem>(p))
+//   | }
+//   |

@@ -3,7 +3,8 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  interp
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   λRust `CAS(l, old, new)` returns a bool, not the old value. Port the
@@ -11,6 +12,26 @@
 //   successful and a failing CAS. Adjust the expected stdout if the encoding
 //   changes.
 //
+//   SPEC DIFFERS FROM MINIRUST: λRust's `CAS` returns a bool, `true` (1) on
+//   success (`CasSucS`) and `false` (0) on failure (`CasFailS`), lang.v:283-295.
+//   MiniRust returns the old value. We test the λRust primitive, so the expected
+//   stdout is `1 1 1 0` (cell, result, cell, result) instead of upstream's
+//   `1 0 1 1`. The old-value version is the prelude's `compare_exchange`, which
+//   pass/atomic tests.
+//
+
+Require Import prelude.
+
+Definition main : val :=
+  λ: [],
+    let: "x" := Alloc #1 in
+    "x" <- #0;;
+    let: "r" := CAS "x" #0 #1 in
+    print_int [!"x"];; print_int ["r"];;
+    let: "r" := CAS "x" #3 #42 in
+    print_int [!"x"];; print_int ["r"];;
+    Free #1 "x".
+
 // Upstream source (verbatim, for reference while porting):
 //   | #[test]
 //   | fn compare_exchange_success() {

@@ -3,12 +3,35 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   Tuples are `Π`. No derived `==` on tuples: rewrite the two asserts as
 //   field-wise comparisons.
 //
+
+Require Import prelude.
+
+Definition foo : val :=
+  λ: ["x"],
+    print_int ["x"];;
+    let: "t" := Alloc #2 in
+    "t" <- "x" + #1;; "t" +ₗ #1 <- "x" + #2;;
+    "t".
+
+Definition pair_eq : val :=
+  λ: ["a0"; "a1"; "b0"; "b1"], if: "a0" = "b0" then "a1" = "b1" else #false.
+
+Definition main : val :=
+  λ: [],
+    let: "x" := #30 in
+    let: "t" := foo ["x" - #12] in
+    print_int [!("t" +ₗ #1)];;
+    Free #2 "t";;
+    assert [not [pair_eq [#1; #0; #0; #1]]];;
+    assert [pair_eq [#1; #0; #1; #0]].
+
 // Upstream source (verbatim, for reference while porting):
 //   | extern crate intrinsics;
 //   | use intrinsics::*;

@@ -3,12 +3,23 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   `allocate(1, 1)` / `deallocate(ptr, 1, 1)` become `new(1)` / `delete(1, p)`
 //   inside `unsafe`. λRust has no alignment argument.
 //
+
+Require Import prelude.
+
+Definition main : val :=
+  λ: [],
+    let: "ptr" := Alloc #1 in
+    "ptr" <- #24;;
+    print_int [!"ptr"];;
+    Free #1 "ptr".
+
 // Upstream source (verbatim, for reference while porting):
 //   | extern crate intrinsics;
 //   | use intrinsics::*;

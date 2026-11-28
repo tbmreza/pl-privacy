@@ -3,12 +3,39 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  interp
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
+// seeds:    50
 //
 // Porting notes:
 //   Lock is a std spin lock built on CAS (as in RustBelt). Output is
 //   deterministic because main holds the lock before spawning.
 //
+
+Require Import prelude.
+
+(* The lock is the spec's spin lock (B.4, via the prelude); `spawn`/`join`
+   are the spec's (B.5). `data_ptr` points at a cell holding the lock. *)
+Definition thread : val :=
+  λ: ["data_ptr"; "c"],
+    let: "lock" := !"data_ptr" in
+    acquire ["lock"];;
+    print_int [#1];;
+    release ["lock"];;
+    finish ["c"; #☠].
+
+Definition main : val :=
+  λ: [],
+    let: "lock" := Alloc #1 in mklock_unlocked ["lock"];;
+    let: "data_ptr" := Alloc #1 in "data_ptr" <- "lock";;
+    acquire ["lock"];;
+    let: "h" := spawn [λ: ["c"], thread ["data_ptr"; "c"]] in
+    print_int [#0];;
+    release ["lock"];;
+    join ["h"];;
+    Free #1 "data_ptr";;
+    Free #1 "lock".
+
 // Upstream source (verbatim, for reference while porting):
 //   | extern crate intrinsics;
 //   | use intrinsics::*;

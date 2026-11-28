@@ -109,6 +109,7 @@ replaced.
 | 17 | Core concrete syntax | Coq `notation.v` syntax (with ASCII spellings); programs are `Definition`s unfolded at load time, entry `main []` |
 | 18 | Core prelude | A built-in core-λRust library (`lib/prelude.bpk`) standing in for `std` until M5 |
 | 19 | Interpreter design | Substitution-based small-step over the spec's rules; seeded random scheduler; races checked with `nonracing_threadpool` |
+| 20 | Porting the MiniRust tests | Ported to core λRust now; spec wins over MiniRust and porting notes; harness in `tests/minirust.rs` |
 
 ---
 
@@ -391,8 +392,9 @@ invariants, and the 48 Tree Borrows tests. Division tests are deferred
 
 **Consequences.**
 
-- These tests are placeholders until M0. They become the passing and UB
-  corpus for M1 and M4, and the negative typing corpus for M2.
+- ~~These tests are placeholders until M0.~~ Since M1 they are the passing
+  and UB corpus, written in core λRust (ADR-20). They become the M4
+  differential corpus, and `typeerr/` the negative typing corpus for M2.
 - Agreeing with MiniRust is evidence, not ground truth. Where MiniRust and
   the lambda-rust Coq semantics disagree (for example, which mixed
   atomic/non-atomic accesses count as races), the spec wins (ADR-2, ADR-16).
@@ -579,6 +581,54 @@ relation rather than a program.
 **Consequences.** The interpreter is slow (each step walks the context), but
 each rule can be checked against the spec by reading one function.
 `tests/interp_rules.rs` has a test per rule, and one for the §9.2 race table.
+
+### ADR-20: The MiniRust tests are ported to core λRust (M1)
+
+**Context.** ADR-15 planned to write the ports "once the M0 grammar exists".
+It assumed surface bapak, which is M3. Most porting notes were written
+against that future surface language (`fn`, `&mut`, `std`).
+
+**Decision.**
+
+- **Port now, in core λRust.** Every `pass/`, `trap/` and `ub/` test is
+  written in the core syntax (ADR-17) with the prelude (ADR-18). Ported files
+  say `layer: core`. When the surface language exists, surface versions can
+  be added next to them. The core versions stay as the interpreter's corpus.
+- **The `.bpk` extension and file names are kept,** so `INDEX.md` links and
+  re-sync diffs keep working. The `layer:` header says which frontend reads
+  the file. The code sits between the porting notes and the upstream quote.
+- **The spec wins** over both MiniRust and the original porting notes. Each
+  disagreement is labelled `SPEC DIFFERS FROM MINIRUST` in the test:
+  `pass/compare_exchange` (CAS returns a bool, so the expected stdout
+  changes to `1 1 1 0`), `ub/dangling_ref_read` (a dangling reference is not
+  UB; reading through it is), `ub/out_of_bounds` (`+ₗ` never fails; the
+  access does), and `ub/poison_use` (loading poison is fine; using it is not).
+  The overflow traps say they follow **deviation D1** rather than the spec,
+  under which ℤ never overflows. These are the only tests whose outcome is not
+  the spec's.
+- **Porting-note corrections** where a note did not fit the spec:
+  `pass/i64`, `pass/calls` and `pass/ops` use the prelude's `mul`, because
+  λRust has no `*`. The `i64` note said "direct port", and `x + x` would also
+  work, but `mul` keeps the upstream shape. `ub/negative_index` uses two int
+  cells, because `[(); 2]` has size 0 and `Alloc #0` is itself stuck.
+  `pass/spawn` passes `&()` as the spec's `new [#0]` (B.3).
+  `pass/trivial_generic` passes `()` as `#☠`. `pass/arbitrary_order` puts
+  upstream's globals in cells allocated by `main`.
+- **`ub/data_race` is split** into one file per racing pair. One program
+  stops at its first race, so a combined file would test only one pair
+  reliably.
+- **`pass/ops` keeps more of upstream** than its note said: the trailing
+  int and bool comparison asserts are expressible, so they are included.
+  `cmp`, `checked_*` and `overflowing_*` are dropped.
+- **Seeds.** A concurrent test sets `seeds:` (20-200). For `ub`, at least one
+  seed must hit the expected kind, and every other seed must finish
+  normally. The five racing pairs are each detected on about 35% of seeds,
+  so 200 seeds leaves a wide margin, and the seeds are deterministic. For
+  `pass`, every seed must agree. For `pass-nondet`, `.stdout` lists the
+  alternatives, separated by `--- or ---`.
+- **`typeerr/` stays placeholder** until M2. The harness fails if any other
+  test is still a placeholder. A mutation check (wrong stdout, a UB test
+  made safe, too few seeds) was run by hand to confirm the harness fails.
 
 ---
 

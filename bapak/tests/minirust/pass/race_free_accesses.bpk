@@ -3,13 +3,52 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  interp
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
+// seeds:    100
 //
 // Porting notes:
 //   The race-free half of upstream's access matrix. One program per
 //   combination when ported. Check each case against the lock-state rules in
 //   lambda-rust `lang.v`; MiniRust and λRust may disagree on mixed cases.
 //
+//   Checked against the spec: all five pairs are non-racing under
+//   `nonracing_accesses` (races.v:62-67): SC/SC is always fine, and read/read is
+//   fine whatever the orders. Spec and MiniRust agree on all five.
+//
+
+Require Import prelude.
+
+(* One run per access pair. The child waits for "go" so that both
+   accesses are likely to be pending at the same time; the interpreter
+   then checks the pair against nonracing_accesses (races.v:62-67). *)
+Definition scenario : val :=
+  λ: ["child"; "parent"],
+    let: "l" := Alloc #1 in "l" <- #0;;
+    let: "go" := Alloc #1 in "go" <-ˢᶜ #0;;
+    let: "h" :=
+      spawn [λ: ["c"],
+        (rec: "wait" [] := if: !ˢᶜ"go" then #☠ else "wait" []) [];;
+        "child" ["l"];;
+        finish ["c"; #☠]] in
+    "go" <-ˢᶜ #1;;
+    "parent" ["l"];;
+    join ["h"];;
+    Free #1 "go";;
+    Free #1 "l".
+
+Definition atomic_load : val := λ: ["l"], !ˢᶜ"l".
+Definition atomic_store : val := λ: ["l"], "l" <-ˢᶜ #1.
+Definition non_atomic_load : val := λ: ["l"], !"l".
+
+Definition main : val :=
+  λ: [],
+    scenario [atomic_load; atomic_load];;
+    scenario [atomic_load; atomic_store];;
+    scenario [atomic_store; atomic_store];;
+    scenario [atomic_load; non_atomic_load];;
+    scenario [non_atomic_load; non_atomic_load].
+
 // Upstream source (verbatim, for reference while porting):
 //   | #[test]
 //   | fn atomic_load_atomic_load() {

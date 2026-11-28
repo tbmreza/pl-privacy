@@ -3,12 +3,18 @@
 // commit:   d55ab41
 // expect:   ub bad-free
 // backend:  interp
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   Upstream forges a pointer from the integer 42 via a union. In untyped
 //   λRust just `delete(1, 42)`.
 //
+//   `FreeS` needs a `LitLoc` (lang.v:325-331), so `Free` of an integer is stuck.
+//
+
+Definition main : val := λ: [], Free #1 #42.
+
 // Upstream source (verbatim, for reference while porting):
 //   | #[test]
 //   | // this tests generates a dangling ptr by casting the int 42 to a pointer.

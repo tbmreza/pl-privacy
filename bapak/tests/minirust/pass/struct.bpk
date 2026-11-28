@@ -3,11 +3,23 @@
 // commit:   d55ab41
 // expect:   pass
 // backend:  all
-// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+// status:   ported
+// layer:    core
 //
 // Porting notes:
 //   `struct A { x }` is a one-field `Π`; `a.x += 1` is read-add-write at offset 0.
 //
+
+Require Import prelude.
+
+Definition main : val :=
+  λ: [],
+    let: "a" := Alloc #1 in
+    "a" <- #20;;
+    "a" <- !"a" + #1;;
+    print_int [!"a"];;
+    Free #1 "a".
+
 // Upstream source (verbatim, for reference while porting):
 //   | extern crate intrinsics;
 //   | use intrinsics::*;
