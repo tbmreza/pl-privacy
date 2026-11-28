@@ -1,0 +1,23 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minimize/tests/pass/intrinsic_alloc_dealloc.rs
+// commit:   d55ab41
+// expect:   pass
+// backend:  all
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   `allocate(1, 1)` / `deallocate(ptr, 1, 1)` become `new(1)` / `delete(1, p)`
+//   inside `unsafe`. λRust has no alignment argument.
+//
+// Upstream source (verbatim, for reference while porting):
+//   | extern crate intrinsics;
+//   | use intrinsics::*;
+//   |
+//   | fn main() {
+//   |     unsafe {
+//   |         let ptr = allocate(1, 1);
+//   |         *ptr = 24;
+//   |         print(*ptr);
+//   |         deallocate(ptr, 1, 1);
+//   |     }
+//   | }

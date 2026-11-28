@@ -1,0 +1,22 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minitest/src/tests/abort.rs :: abort
+// commit:   d55ab41
+// expect:   trap abort
+// backend:  all
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   A program that calls `__abort()` immediately.
+//
+// Upstream source (verbatim, for reference while porting):
+//   | #[test]
+//   | fn abort() {
+//   |     let mut prog = ProgramBuilder::new();
+//   |
+//   |     let mut start = prog.declare_function();
+//   |     start.abort();
+//   |     let start = prog.finish_function(start);
+//   |
+//   |     let prog = prog.finish_program(start);
+//   |     assert_abort::<BasicMem>(prog);
+//   | }

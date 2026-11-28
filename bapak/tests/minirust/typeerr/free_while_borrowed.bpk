@@ -1,0 +1,24 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minimize/tests/ub/deref_dangling_ref.rs
+// commit:   d55ab41
+// expect:   type-error blocked
+// backend:  check
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   Safe twin of ub/dangling_ref_read: `delete` the owner while a shared
+//   borrow is alive. The owner is blocked (`†κ`) until `endlft`, so the
+//   checker must reject the `delete`.
+//
+// Upstream source (verbatim, for reference while porting):
+//   | #[repr(C)]
+//   | struct S {
+//   |     a: (),
+//   |     b: i8,
+//   | }
+//   |
+//   | fn main() {
+//   |     let mut x = &S { a: (), b: 0 };
+//   |     unsafe { (&raw mut x).cast::<usize>().write(16) };
+//   |     let _val = x.a;
+//   | }

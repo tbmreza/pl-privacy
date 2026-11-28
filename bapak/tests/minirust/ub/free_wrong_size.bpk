@@ -1,0 +1,32 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minitest/src/tests/heap_intrinsics.rs :: mem_dealloc_wrong_size
+// commit:   d55ab41
+// expect:   ub bad-free
+// backend:  interp
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   `p = new(4)`; `delete(5, p)`. λRust `free` must name exactly the block.
+//
+// Upstream source (verbatim, for reference while porting):
+//   | #[test]
+//   | fn mem_dealloc_wrong_size() {
+//   |     let locals = [<*const i32>::get_type()];
+//   |
+//   |     let b0 = block!(
+//   |         storage_live(0),
+//   |         allocate(const_int::<usize>(4), const_int::<usize>(4), local(0), 1)
+//   |     );
+//   |     let b1 = block!(Terminator::Intrinsic {
+//   |         intrinsic: IntrinsicOp::Deallocate,
+//   |         arguments: list![load(local(0)), const_int::<usize>(5), const_int::<usize>(4)],
+//   |         ret: unit_place(),
+//   |         next_block: Some(BbName(Name::from_internal(2))),
+//   |     },);
+//   |     let b2 = block!(exit());
+//   |
+//   |     let f = function(Ret::No, 0, &locals, &[b0, b1, b2]);
+//   |     let p = program(&[f]);
+//   |     dump_program(p);
+//   |     assert_ub::<BasicMem>(p, "deallocating with incorrect size information");
+//   | }

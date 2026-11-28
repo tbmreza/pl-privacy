@@ -1,0 +1,27 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minimize/tests/ub/return_ref_to_local.rs
+// commit:   d55ab41
+// expect:   ub use-after-free
+// backend:  interp
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   λRust has no stack: a local is a `new(1)` cell that is `delete`d at
+//   scope end. Returning a raw pointer to it and reading through the pointer
+//   reads a freed block. Safe twin: typeerr/return_ref_to_local.
+//
+// Upstream source (verbatim, for reference while porting):
+//   | #![allow(dangling_pointers_from_locals)]
+//   | extern crate intrinsics;
+//   | use intrinsics::*;
+//   |
+//   | fn main() {
+//   |     let x = dangling();
+//   |     let y = unsafe { *x };
+//   |     print(y);
+//   | }
+//   |
+//   | fn dangling() -> *const i32 {
+//   |     let x = 2;
+//   |     &x as *const i32
+//   | }

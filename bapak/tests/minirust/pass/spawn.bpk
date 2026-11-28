@@ -1,0 +1,26 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minimize/tests/pass/spawn.rs
+// commit:   d55ab41
+// expect:   pass
+// backend:  interp
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   λRust `fork` has no join. Use a std `spawn`/`join` built from `fork`
+//   and an SC flag, as in RustBelt's spawn library.
+//
+// Upstream source (verbatim, for reference while porting):
+//   | extern crate intrinsics;
+//   | use intrinsics::*;
+//   |
+//   | extern "C" fn thread(_: *const ()) {
+//   |     print(1);
+//   | }
+//   |
+//   | fn main() {
+//   |     let data_ptr = &() as *const ();
+//   |
+//   |     let fn_ptr = thread as extern "C" fn(*const ());
+//   |     let thread_id = spawn(fn_ptr, data_ptr);
+//   |     join(thread_id);
+//   | }

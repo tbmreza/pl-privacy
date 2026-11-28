@@ -1,0 +1,22 @@
+The tests in this directory are adapted from MiniRust:
+
+    https://github.com/minirust/minirust
+    commit d55ab41 (2026-11-26)
+
+Files taken from:
+    tooling/minimize/tests/{pass,ub,panic}/
+    tooling/minitest/src/tests/
+
+MiniRust is licensed under either of
+
+    * the MIT license (LICENSE-MIT in this directory), or
+    * the Apache License, Version 2.0 (LICENSE-APACHE in this directory),
+
+at your option. Both licence files are copied verbatim from the MiniRust
+repository at the commit above. Each .bpk file names the upstream file (and,
+for minitest, the #[test] functions) it was adapted from, and quotes the
+upstream source in a comment.
+
+The adaptations (translation to bapak/λRust, inverted or changed expected
+outcomes, and the porting notes) are part of bapak and are listed in each
+file's header.

@@ -1,0 +1,25 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minitest/src/tests/negative_index.rs :: negative_index
+// commit:   d55ab41
+// expect:   ub out-of-bounds
+// backend:  interp
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   Read through `p.(-1)` of a fresh block.
+//
+// Upstream source (verbatim, for reference while porting):
+//   | #[test]
+//   | fn negative_index() {
+//   |     let locals = &[<[(); 2]>::get_type(), <()>::get_type()];
+//   |
+//   |     let stmts = &[
+//   |         storage_live(0),
+//   |         storage_live(1),
+//   |         assign(local(1), load(index(local(0), const_int::<isize>(-1)))),
+//   |     ];
+//   |
+//   |     let p = small_program(locals, stmts);
+//   |     dump_program(p);
+//   |     assert_ub::<BasicMem>(p, "access to out-of-bounds index");
+//   | }

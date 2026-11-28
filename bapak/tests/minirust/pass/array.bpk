@@ -1,0 +1,24 @@
+// Ported from MiniRust (MIT OR Apache-2.0); see ../NOTICE.
+// upstream: tooling/minimize/tests/pass/array.rs
+// commit:   d55ab41
+// expect:   pass
+// backend:  all
+// status:   placeholder (no bapak code yet; waiting for the M0 grammar)
+//
+// Porting notes:
+//   `[int; 4]` is `Π[int, int, int, int]`; constant indexing is a constant
+//   offset. Array `==` asserts become field-wise comparisons.
+//
+// Upstream source (verbatim, for reference while porting):
+//   | extern crate intrinsics;
+//   | use intrinsics::*;
+//   |
+//   | fn main() {
+//   |     let x = [3, 2, 1, 0];
+//   |     print(x[3]);
+//   |     print(x[2]);
+//   |     print(x[1]);
+//   |     print(x[0]);
+//   |     assert!(x == [3, 2, 1, 0]);
+//   |     assert!(!(x == [0, 1, 2, 3]));
+//   | }

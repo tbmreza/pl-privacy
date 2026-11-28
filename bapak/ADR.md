@@ -1,0 +1,455 @@
+# ADR: `bapak`, a self-hosting compiler for λRust
+
+- **Status:** Proposed (draft)
+- **Date:** 2026-11-28
+- **Scope:** everything under `bapak/`
+
+> This is a working draft. Wherever it describes λRust, the normative source
+> is the RustBelt paper and its Coq development (see [References](#references)),
+> not this file. If the two disagree, the paper/Coq wins and this ADR gets
+> fixed.
+
+---
+
+## 1. Context
+
+### 1.1 Goal
+
+Build **bapak**, a compiler for λRust, the core calculus Ralf Jung et al.
+formalized in *RustBelt* (POPL 2018) and developed further in Jung's PhD
+thesis. The compiler must be **self-hosting**: its own source code is
+written in (a thin surface syntax over) λRust, and it compiles itself to a
+fixed point.
+
+### 1.2 What λRust is (the parts that drive design)
+
+λRust comes in two layers:
+
+1. **An untyped operational language.** A lambda calculus with recursive
+   functions (`rec f(x̄) := e`), integers, booleans, locations,
+   pointer offsets (`e.n`), reads and writes tagged with an access mode
+   (non-atomic or sequentially consistent), `CAS`, `alloc`, `free`,
+   `case`, and `fork`. Memory is made of blocks of cells, where each cell
+   holds one *basic value*. Locations are `(block, offset)` pairs.
+   Uninitialized memory is *poison*. Non-atomic data races are undefined
+   behaviour (UB).
+2. **A typed fragment in continuation-passing style.** Function bodies are
+   built from instructions `I` and function bodies `F`:
+   - `let x = I in F`
+   - `letcont k(x̄) := F₁ in F₂` (a local, recursive, second-class continuation)
+   - `jump k(ȳ)` and `call f(ȳ) ret k`
+   - `newlft; F` and `endlft; F` (explicit lifetime start and end)
+   - `if`, and `case *p of F̄`
+   - memory instructions: `new(n)`, `delete(n, p)`, `*p`, `p₁ := p₂`,
+     `p₁ :=ₙ *p₂` (memcpy), and the `inj` writes for sum types.
+
+   Types: `bool`, `int`, `ownₙ τ`, `&κ_mut τ`, `&κ_shr τ`, products `Π τ̄`,
+   sums `Σ τ̄`, function types `∀α. fn(ϝ : E; τ̄) → τ`, and recursive types.
+   Every type has a statically known **size** in cells.
+   The typing judgments use an external lifetime context `E`, a local
+   lifetime context `L`, a typing context `T` (where entries can be
+   *blocked* until a lifetime ends, `†κ`), and a continuation context `K`.
+
+Three properties of λRust make a compiler tractable, and shape the
+decisions below:
+
+- **Lifetimes are explicit** (`newlft`/`endlft`). No borrow inference or NLL
+  is needed. Type checking is checking, not inference.
+- **Continuations are second-class.** `letcont` and `jump` behave like MIR
+  basic blocks with parameters. They lower to labelled blocks and `goto`,
+  not to heap-allocated closures.
+- **Type polymorphism lives at the meta level.** The RustBelt type system
+  is stated for every `τ`, but a λRust *program* has no type variables. A
+  generic library is a family of programs, one per instantiation.
+
+Three properties make self-hosting hard:
+
+- λRust has no strings, characters, I/O, or modules.
+- Writing CPS by hand at compiler scale is impractical.
+- `int` is the mathematical integers ℤ, and memory is an abstract model,
+  not bytes.
+
+### 1.3 Current state of `bapak/`
+
+- A Rust 2024 crate with **no dependencies**.
+- `lexer.rs`: a hand-written lexer that records byte offsets in its errors.
+- `parser.rs`: recursive descent for statements and a Pratt parser for
+  expressions, with an explicit binding-power table.
+- `ast.rs` / `token.rs`: a toy imperative language with `let`, `if`/`else`,
+  `for i in a..b`, assignment, and arithmetic and boolean operators.
+- No type checker, interpreter, or backend.
+
+The scaffolding (cursor, error types, Pratt loop, `Display`-based
+pretty-printing) is reusable. The grammar and AST are not λRust and will be
+replaced.
+
+---
+
+## 2. Decision summary
+
+| #  | Decision | Choice |
+|----|----------|--------|
+| 1  | Language layering | Three IRs: **Surface → Typed λRust (CPS) → Core λRust (untyped)** |
+| 2  | Fidelity | Typed and core layers mirror the paper/Coq syntax 1:1. Deviations are listed in §4 |
+| 3  | Surface language | Direct-style sugar that desugars *only* into typed λRust. No new semantics |
+| 4  | Type checking | Algorithmic checker for the RustBelt syntactic rules, driven by required annotations. No inference |
+| 5  | Generics | Surface-level templates, monomorphized **before** type checking |
+| 6  | `unsafe` | Untyped core code in `unsafe` regions is trusted. The standard library is written this way |
+| 7  | Reference semantics | A UB-checking interpreter for core λRust, written in stage0 |
+| 8  | Backend | **C11** source as the first and only v1 target |
+| 9  | Data representation | One cell = one 64-bit word. `int` = `i64` that **traps on overflow** |
+| 10 | Host interface | A small set of typed intrinsics (`read_byte`, `write_byte`, `exit`, `abort`) |
+| 11 | Concurrency | `fork`/`CAS`/SC accesses are parsed, checked, and interpreted. No codegen for them in v1 |
+| 12 | Bootstrap | Rust **stage0** in this crate → λRust **stage1** → fixed-point check at stage2/stage3 |
+| 13 | Stage0 dependencies | Stay dependency-free. Output must be deterministic |
+| 14 | Verification hook | Core AST shaped to pretty-print as Coq `lambda-rust` terms (stretch goal) |
+| 15 | External test corpus | Hand-port the applicable MiniRust tests to `tests/minirust/`, with attribution and a full triage index |
+
+---
+
+## 3. Decisions
+
+### ADR-1: Three-layer IR pipeline
+
+**Decision.**
+
+```
+source.bpk
+  └─ lex / parse ─────────────► Surface AST
+       └─ resolve + monomorphize
+            └─ desugar ───────► Typed λRust (CPS: I / F, with annotations)
+                 └─ typecheck   (E; L; K; T judgments)
+                      └─ erase ► Core λRust (untyped, paper/Coq shape)
+                           ├─ interpret   (reference semantics, UB checks)
+                           └─ lower ────► Block IR ─► C11
+```
+
+**Why.** Each layer has exactly one consumer that cares about it. The type
+checker sees only the paper's typed fragment, so its rules can be compared
+with the paper side by side. The backend sees only the untyped core
+language, which has a small operational semantics we can test against.
+
+**Alternatives rejected.**
+- *Type-check the surface language directly:* the checker would no longer
+  correspond to RustBelt's rules, and that correspondence is the point of
+  the project.
+- *Go straight from typed λRust to C:* we would lose the untyped core that
+  `unsafe` code is written in (ADR-6), and the target the interpreter runs.
+
+### ADR-2: Fidelity to RustBelt, with deviations listed
+
+**Decision.** The typed and core ASTs have one constructor per syntactic
+form in the paper's figures (cross-checked against the Coq `lang` and
+`typing` modules). Their names follow the paper. Any place where bapak's
+semantics differ from λRust goes in §4, with a reason. Undocumented
+deviations count as bugs.
+
+**Consequence.** Pretty-printers for both layers must emit something a
+reader can compare with the paper. This also enables ADR-14.
+
+### ADR-3: Surface language is sugar only
+
+**Decision.** Surface bapak adds conveniences that desugar mechanically into
+typed λRust, and nothing else:
+
+| Surface | Desugars to |
+|---------|-------------|
+| `fn f(x: τ) -> σ { … }` with direct-style `return` | `funrec f(x) ret k := F`, where `return e` ⇒ `jump k(e)` |
+| nested expressions `f(g(x) + 1)` | ANF: a chain of `let` and `call … ret k` |
+| `loop` / `while` / `break` / `continue` | recursive `letcont` + `jump` |
+| `struct` / `enum` with named fields and variants | `Π` / `Σ` with offsets resolved by name |
+| `match` | `case *p of …` |
+| `'a: { … }` lifetime block | `newlft; … endlft;` (lifetime `'a` is explicit, not inferred) |
+| string and byte literals | static `own` buffers of `int` cells (ADR-9) |
+| `mod` / `use` | flattened into one namespace by name mangling. No separate compilation in v1 |
+
+Not provided: closures, traits, method resolution, `impl` blocks, implicit
+borrowing, or implicit deref. These are not part of λRust. Adding them would
+put a second language design on the critical path to self-hosting.
+
+**Why.** We need enough ergonomics to write a compiler of a few thousand
+lines. Every surface feature must leave the type checker untouched.
+
+### ADR-4: Algorithmic type checking with required annotations
+
+**Decision.** Implement the RustBelt typing rules as a deterministic checker:
+
+- **Required annotations:** function signatures (including lifetime
+  parameters and the `E` inclusions), parameter types for every `letcont`,
+  and explicit lifetime blocks (ADR-3). The surface language may fill in
+  `letcont` annotations for the loops it generates itself, because it knows
+  the types at the point where it generates the loop.
+- **`T` as a linear map** from paths to types. Uses of non-`Copy` types
+  (`own`, `&mut`) consume the entry. Borrowing turns `p : own τ` into
+  `&κ_mut τ` plus a blocked `p :†κ own τ`. `endlft κ` unblocks it.
+- **Lifetime inclusion** (`E`, `L` ⊢ κ₁ ⊑ κ₂) is decided by reachability
+  over the finite inclusion graph.
+- **Subtyping and context rewriting** are applied at fixed points only
+  (joins at `jump`, at `call`, and at `case` arms). We do not search over
+  the non-syntax-directed rules.
+- **Diagnostics:** report the first error, with a source span, and exit.
+
+**Alternatives rejected.** *Lifetime inference (NLL-style):* λRust does not
+need it, and it is the single largest piece of `rustc`'s borrow checker.
+
+**Risk.** Some programs the paper accepts may be rejected by a checker that
+applies the non-deterministic rules at fixed points. Such programs are
+recorded as test cases, and the strategy is revisited if they show up in the
+compiler's own source code.
+
+### ADR-5: Generics by monomorphization before type checking
+
+**Decision.** Surface generics (`fn push<T>(v: &'a mut Vec<T>, x: T)`) are
+templates. They are instantiated per use and then checked as ordinary λRust.
+Lifetime polymorphism (`∀α`) stays first-class, as in the paper.
+
+**Why.** It matches RustBelt's treatment of type polymorphism at the meta
+level, and type sizes must be concrete for `new(n)` and `:=ₙ`. A
+self-hosting compiler needs at least `Vec<T>`, `Box<T>`, and `Option<T>`
+across several element types.
+
+**Cost.** Type errors are reported per instantiation, and code size grows
+with each instantiation. Both are acceptable at this scale.
+
+### ADR-6: `unsafe` regions and a trusted standard library
+
+**Decision.** `unsafe { … }` contains untyped core λRust, with a declared
+typed interface at its boundary. Inside the region, only well-formedness
+(scoping, arity) is checked. The standard library (`Vec`, growable byte
+buffers, `Box`, `Option` helpers, string building) is written this way. This
+mirrors how RustBelt verifies libraries semantically rather than
+syntactically.
+
+**Consequence.** All memory-safety bugs in practice live in `std` and
+`unsafe` regions. They are covered by the interpreter's UB checks (ADR-7),
+and optionally later by Iris proofs (ADR-14).
+
+### ADR-7: A UB-checking reference interpreter for core λRust
+
+**Decision.** Stage0 includes an interpreter for core λRust that follows the
+operational semantics: block/offset locations, poison tracking, freed-block
+detection, out-of-bounds offsets, and non-atomic race detection under
+`fork`. Every UB is reported as a hard error. The interpreter is the oracle
+for differential testing against the C backend.
+
+**Why.** The compiled C cannot detect UB (ADR-9). Without an oracle, a
+miscompilation and a UB-dependent test look the same.
+
+### ADR-8: C11 as the backend target
+
+**Decision.** Lower core λRust to a block IR (one C function per `funrec`,
+one labelled block per `letcont`, parameters passed through local
+variables), then emit portable C11. The output links with a tiny
+`runtime.c` that provides the intrinsics (ADR-10), allocation, and traps.
+
+- `call f(ȳ) ret k` ⇒ `x = f(ȳ); goto k;`
+- `jump ret(v)`, where `ret` is the function's own return continuation ⇒
+  `return v;`
+- `jump k(ȳ)` to a local `letcont` ⇒ assign the parameters, then `goto k;`
+- Variables are alpha-renamed to unique C identifiers, so lexical capture by
+  a `letcont` becomes ordinary function-local scope.
+
+**Alternatives considered.** x86-64 assembly (more work, one platform), WASM
+(needs a host runtime for I/O), LLVM IR (a heavy dependency for stage0,
+version churn). C gives portability and a debugger for free. A native
+backend can be added later behind the same block IR.
+
+**Constraint.** λRust functions are closed values (no environment). They map
+directly to C function pointers, so no closure conversion is needed.
+
+### ADR-9: Data representation
+
+**Decision.**
+
+- **One cell = one 64-bit word.** `int`, `bool`, locations, and function
+  pointers each take one cell. This matches λRust, where every basic value
+  takes one cell.
+- **Sizes follow λRust:** `size(Π τ̄) = Σ size(τᵢ)`;
+  `size(Σ τ̄) = 1 + max size(τᵢ)` (one tag cell); and `size(ownₙ τ) = 1`.
+- **`new(n)`** ⇒ `calloc(n, 8)`, so poison is deterministically zero in
+  compiled code. **`delete(n, p)`** ⇒ `free`.
+- **`int` is `i64` and traps on overflow** (see deviation D1).
+- **Bytes and text** are `int` cells holding values 0–255. This wastes space
+  (one byte per 8-byte cell) but needs no new type. A packed `u8` type is
+  deferred.
+
+### ADR-10: Host interface through typed intrinsics
+
+**Decision.** The only effects outside λRust are these primitive functions,
+with fixed types:
+
+```
+__read_byte  : fn() -> int          // -1 on EOF
+__write_byte : fn(int) -> ()
+__exit       : fn(int) -> !
+__abort      : fn() -> !            // also the target of traps
+```
+
+The compiler reads one source file from stdin and writes C to stdout:
+
+```bash
+bapak < main.bpk > main.c && cc -std=c11 -O2 main.c runtime.c -o main
+```
+
+**Why.** This is the smallest interface that lets a compiler be a program,
+and it keeps all file system and argv handling out of the language.
+Multi-file input is done by concatenation, or by a `mod` loader in stage1
+once `__open` is added.
+
+### ADR-11: Concurrency is semantics-only in v1
+
+**Decision.** `fork`, `CAS`, and SC reads/writes are fully supported in the
+AST, type checker, and interpreter. The interpreter explores interleavings
+with a seeded random scheduler. The C backend rejects them with a clear
+error until a pthreads/`<stdatomic.h>` lowering is added.
+
+**Why.** The compiler itself is single-threaded, and concurrency codegen is
+off the critical path to self-hosting. Interpreting it still lets us run the
+paper's concurrent examples (e.g. `Mutex`- and `Arc`-style libraries)
+through the UB checker.
+
+### ADR-12: Bootstrap strategy
+
+**Decision.**
+
+1. **stage0** (Rust, this crate) implements the full pipeline: parser,
+   checker, interpreter, and C backend.
+2. **stage1** is the compiler rewritten in surface bapak under
+   `bapak/bootstrap/`. stage0 compiles it to `stage1.c`.
+3. `stage1` compiles its own source to `stage2.c`. `stage2` compiles it again
+   to `stage3.c`.
+4. **Fixed-point check:** `stage2.c` must equal `stage3.c` byte for byte. This
+   runs in CI.
+
+stage0 stays maintained as the trusted bootstrap. Generated C is **not**
+committed in v1. Committing a C seed (as Zig does with its WASM seed) is
+revisited if keeping stage0 in sync with stage1 becomes a burden.
+
+**Alternative rejected.** *Write stage1 first and interpret it:* this gives
+no compiled artifact to compare against, and it would need the interpreter
+to be fast enough to run a compiler.
+
+### ADR-13: Stage0 stays dependency-free and deterministic
+
+**Decision.** No crates. Use `Vec`/`BTreeMap` (never `HashMap` iteration
+order) wherever order can reach the output. Generate fresh names from
+counters, never from addresses.
+
+**Why.** The ADR-12 fixed-point check requires deterministic output. A small
+trusted base is also in keeping with the rest of this repository.
+
+### ADR-14: Coq export (stretch goal)
+
+**Decision.** Keep the core AST isomorphic to the Coq `lambda-rust` `expr`
+type, so that `--emit=coq` is a pretty-printer. `unsafe` library code
+could then be stated and proved in Iris against RustBelt's semantic types.
+This is optional, and no milestone depends on it.
+
+### ADR-15: Port MiniRust's tests by hand
+
+**Context.** MiniRust (Jung et al.) has a large test suite for Rust's
+operational semantics, much of it about undefined behaviour. None of it can
+be run by bapak directly:
+
+- `tooling/minimize/tests` are Rust programs that MiniRust's tooling
+  translates from rustc's MIR;
+- `tooling/minitest` tests build MiniRust programs through its Rust API.
+
+The tests' *scenarios* and *expected outcomes* are still useful, and
+MiniRust is licensed MIT OR Apache-2.0.
+
+**Decision.**
+
+- Port the tests that have a λRust counterpart to `bapak/tests/minirust/`,
+  rewriting each one in bapak by hand. There is no automatic translation.
+- Keep the attribution: a `NOTICE` file, both upstream licence files, and in
+  each test a header naming the upstream file and commit, plus the upstream
+  source quoted in a comment.
+- `INDEX.md` lists **every** upstream test as `ported`, `skip` or
+  `deferred`, with a reason. Re-syncing with a newer MiniRust commit means
+  diffing against that list.
+- Where λRust's semantics differ, the expected outcome follows bapak and the
+  header says so. Examples:
+  - `overflow.rs` is inverted: it traps under D1 instead of wrapping.
+  - Creating a dangling reference is not UB in λRust; only accessing it is.
+  - Copying poison is fine in λRust; only using it is UB.
+- Each UB test gets a **safe twin** under `typeerr/` where one exists. The
+  `unsafe` version must be caught by the interpreter (ADR-7); the safe
+  version must be rejected by the checker (ADR-4).
+
+**Initial triage** (MiniRust `d55ab41`): 40 bapak tests, drawn from 34
+upstream files. The rest are skipped: alignment and layout, pointer
+provenance, unwinding, traits and closures, slices, statics, validity
+invariants, and the 48 Tree Borrows tests. Division tests are deferred
+(open question 6).
+
+**Consequences.**
+
+- These tests are placeholders until M0. They become the passing and UB
+  corpus for M1 and M4, and the negative typing corpus for M2.
+- Agreeing with MiniRust is evidence, not ground truth. Where MiniRust and
+  the lambda-rust Coq semantics disagree (for example, which mixed
+  atomic/non-atomic accesses count as races), Coq wins (ADR-2).
+
+---
+
+## 4. Known deviations from λRust
+
+| ID | Deviation | Reason | Mitigation |
+|----|-----------|--------|------------|
+| D1 | `int` is 64-bit and traps on overflow, not ℤ | Machine efficiency, C backend | Interpreter traps identically, so the semantics stay consistent |
+| D2 | Poison reads are UB in the interpreter but read zero in compiled C | Compiled C has no shadow memory | Differential tests run under the interpreter first |
+| D3 | Intrinsics (ADR-10) have no λRust semantics | λRust has no I/O | Each intrinsic is opaque and the type checker treats it as an extern `fn` |
+| D4 | No codegen for `fork`/`CAS`/SC (ADR-11) | Scope | Clear compile-time error |
+| D5 | Surface templates are not λRust terms | λRust type polymorphism is meta-level | Monomorphized output is plain λRust (ADR-5) |
+
+---
+
+## 5. Milestones
+
+| M | Deliverable | Exit criterion |
+|---|-------------|----------------|
+| M0 | Replace the toy grammar with core λRust: AST, parser, pretty-printer | The paper's example programs round-trip through parse and print |
+| M1 | Core interpreter with UB checks | Paper examples run; known-UB programs are rejected, including `tests/minirust/ub` |
+| M2 | Typed λRust AST and checker | Positive and negative typing corpus passes (moves, borrows, `endlft`, blocked paths) |
+| M3 | Surface language and desugaring | Small programs (lists, trees, `Vec<int>`) check and run |
+| M4 | Block IR and C backend, plus `runtime.c` | Interpreter and compiled output agree on the whole corpus |
+| M5 | `std` in `unsafe` bapak: `Vec<T>`, `Box<T>`, byte buffers, formatting | Enough to write a lexer in bapak |
+| M6 | stage1 compiler in bapak | `stage2.c == stage3.c` |
+
+---
+
+## 6. Open questions
+
+1. **Paper or Coq syntax?** Where the POPL'18 figures and the current Coq
+   development differ, follow the Coq development (currently the default
+   assumption) or the published paper?
+2. **Unbounded `int`?** Should the interpreter use bignums, to stay faithful
+   to ℤ and detect D1 overflows that C would trap on, or match the C
+   backend exactly?
+3. **`letcont` annotation burden.** Is local inference of continuation
+   parameter types acceptable, or does it break the "checker = paper rules"
+   correspondence (ADR-4)?
+4. **Aliasing models.** Should the interpreter optionally check Stacked
+   Borrows or Tree Borrows, given that λRust itself has no such
+   operational aliasing UB?
+5. **Relationship to MiniRust.** Beyond borrowing its tests (ADR-15), is
+   MiniRust worth tracking as a later, closer-to-Rust target, or is it out of
+   scope for this project?
+6. **Division.** λRust has only `+ - ≤ ==`. Should bapak add `/` and `%`
+   (trapping on zero), which would un-defer MiniRust's division tests?
+
+---
+
+## References
+
+- R. Jung, J.-H. Jourdan, R. Krebbers, D. Dreyer. *RustBelt: Securing the
+  Foundations of the Rust Programming Language.* POPL 2018.
+- R. Jung. *Understanding and Evolving the Rust Programming Language.* PhD
+  thesis, Saarland University, 2020.
+- Coq development of λRust: <https://gitlab.mpi-sws.org/iris/lambda-rust>
+- H.-H. Dang, J.-H. Jourdan, J.-O. Kaiser, D. Dreyer. *RustBelt Meets Relaxed
+  Memory.* POPL 2020.
+- R. Jung, H.-H. Dang, J. Kang, D. Dreyer. *Stacked Borrows: An Aliasing
+  Model for Rust.* POPL 2020.
+- MiniRust: <https://github.com/minirust/minirust>
