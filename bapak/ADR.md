@@ -107,6 +107,8 @@ replaced.
 | 15 | External test corpus | Hand-port the applicable MiniRust tests to `tests/minirust/`, with attribution and a full triage index |
 | 16 | Normative spec | `docs/lambda-rust-spec.md`, transcribed from LambdaRust-coq `4b96b6d` `lang.v` + `races.v` |
 | 17 | Core concrete syntax | Coq `notation.v` syntax (with ASCII spellings); programs are `Definition`s unfolded at load time, entry `main []` |
+| 18 | Core prelude | A built-in core-λRust library (`lib/prelude.bpk`) standing in for `std` until M5 |
+| 19 | Interpreter design | Substitution-based small-step over the spec's rules; seeded random scheduler; races checked with `nonracing_threadpool` |
 
 ---
 
@@ -482,17 +484,114 @@ of `notation.v` (spec Appendix A), as Gallina `Definition`s.
 The surface language (M3) will need its own grammar. Core syntax stays the
 `unsafe`-block language of ADR-6.
 
+### ADR-18: A built-in core prelude until `std` exists
+
+**Context.** The MiniRust ports and the M1 examples need to print integers
+and booleans, assert, multiply, and do atomic read-modify-write. λRust has no
+`*`, no division, and a CAS that returns a bool. `std` is milestone M5 and
+will be written in surface bapak.
+
+**Decision.** `lib/prelude.bpk` is a core-λRust library, built into the
+binary and loaded with `Require Import prelude.`. Its contents are:
+
+- `print_int`, `print_bool`, `print_newline`, built on `__write_byte`. They
+  print one value per line, like MiniRust's `print`. Printing needs no
+  division: digits come from repeated subtraction of powers of ten (`times10`
+  is three additions). `print_int` of `i64::MIN` traps (D1).
+- `assert` (`__abort` on false), `not`, `neg`, `abs`.
+- `mul` as a tail-recursive repeated addition over the operand of smaller
+  magnitude. This is **not** a new `bin_op`. RustHornBelt's `MultOp` was
+  rejected (ADR-16).
+- `fetch_add`, `fetch_sub` and `compare_exchange`, which return the old value,
+  as CAS loops in the style of spec B.6's `clone_arc`.
+- The spec's own libraries, copied with citations: `new`/`delete` (B.3; the
+  location literal re-spelled), the spin lock (B.4), and
+  `spawn`/`finish`/`join` (B.5).
+
+These names are reserved: a program that defines one gets a duplicate
+definition error.
+
+**Consequences.** The prelude is trusted code with no proofs. It becomes
+dead weight once M5 `std` exists, and M5 should replace it rather than grow
+it. Output-heavy tests run thousands of interpreter steps per printed digit,
+which is acceptable for the corpus.
+
+### ADR-19: The reference interpreter follows the spec rule by rule (M1)
+
+**Context.** ADR-7 asks for a UB-checking interpreter. ADR-16 makes the spec
+the authority. Several points are left open by the spec, or by its being a
+relation rather than a program.
+
+**Decision.**
+
+- **Shape.** A substitution-based small-step interpreter that is a direct
+  transcription of the spec. `interp/step.rs` has one function per group of
+  head rules, and every branch names its rule and `lang.v` lines. Evaluation
+  contexts are found by walking from the root on every step. Substitution
+  shares unchanged subtrees. There is no environment machine and no
+  optimisation that would make the correspondence harder to check.
+- **Values.** `Rec` is treated as a value without re-checking closedness.
+  Linking checks closedness once (ADR-17), and `subst_is_closed`
+  (`lang.v:511-512`) preserves it.
+- **Integers** are `i64`, and `+`, `-` and `+ₗ` trap on overflow (D1; `+ₗ`
+  added to D1's scope). This answers **open question 2**: no bignums. The
+  interpreter matches the planned C backend, and a D1 trap is reported as a
+  trap, never as UB.
+- **Allocation** picks offset 0 of a never-used block number. This is one of
+  the locations `AllocS` allows (`alloc_fresh`, `lang.v:448-456`). Block
+  numbers are not reused, so a stale pointer cannot alias a new block.
+- **`lit_eq` non-determinism.** With an unallocated location the spec allows
+  two distinct locations to compare equal. bapak always gives the structural
+  answer, which is always among the allowed ones. This refines the spec and
+  never reports a result the spec forbids.
+- **Scheduling.** A seeded SplitMix64 picks a runnable thread uniformly at
+  every step (ADR-11). The run ends when the main thread is a value. Other
+  threads are abandoned, which the spec does not count as UB (§7).
+  `__exit n` ends the whole program at once.
+- **UB = stuck.** A thread with no step ends the run as UB. Its kind tag
+  explains the failure and is computed from extra block bookkeeping (live or
+  freed, and size) that never affects stepping:
+  - `use-after-free`: access to a freed block;
+  - `out-of-bounds`: access outside a live block, or to a block that was
+    never allocated (e.g. `new [#0]`'s `#loc(42, 1337)`);
+  - `poison`: poison used as an operand, a callee, a scrutinee or a pointer;
+  - `bad-free`: `Free` with the wrong size, not at the block start, of a
+    non-location, or a double free;
+  - `data-race`: a lock-state conflict (§3) or a racing pair (below);
+  - `stuck` (**new tag**): every other stuck term, such as wrong arity,
+    `case` out of range, arithmetic on a location, or comparing a location
+    with a non-zero integer.
+- **Race detection.** Before each step, every thread's next access is
+  computed with `next_access_head` (`races.v:10-27`), and the pool is checked
+  against `nonracing_threadpool` (`races.v:62-71`). A violation is reported as
+  `data-race`. This is sound by `safe_nonracing` (`races.v:187-190`): a
+  racing reachable state implies a stuck state is reachable. It also catches
+  races the schedule did not happen to turn into a stuck step. Detection is
+  still probabilistic over schedules, so race tests try many seeds.
+- **Intrinsics (D3).** `__write_byte [n]` needs `0 ≤ n ≤ 255` (otherwise it
+  is stuck) and returns `☠`. `__read_byte []` returns `-1` at end of input.
+  The CLI reads stdin lazily. `__abort []` is a trap. Arity is checked like
+  `BetaS`.
+- **Limits** (D6, not semantics): a step budget (`--fuel`, default 20 M), an
+  `Alloc` cap of 2²⁴ cells, and a 512 MiB interpreter stack for deep
+  evaluation contexts.
+
+**Consequences.** The interpreter is slow (each step walks the context), but
+each rule can be checked against the spec by reading one function.
+`tests/interp_rules.rs` has a test per rule, and one for the §9.2 race table.
+
 ---
 
 ## 4. Known deviations from λRust
 
 | ID | Deviation | Reason | Mitigation |
 |----|-----------|--------|------------|
-| D1 | `int` is 64-bit and traps on overflow, not ℤ | Machine efficiency, C backend | Interpreter traps identically, so the semantics stay consistent |
+| D1 | `int` is 64-bit and `+`, `-`, `+ₗ` trap on overflow, not ℤ | Machine efficiency, C backend | Interpreter traps identically, so the semantics stay consistent (ADR-19) |
 | D2 | Poison reads are UB in the interpreter but read zero in compiled C | Compiled C has no shadow memory | Differential tests run under the interpreter first |
 | D3 | Intrinsics (ADR-10) have no λRust semantics | λRust has no I/O | Each intrinsic is opaque and the type checker treats it as an extern `fn` |
 | D4 | No codegen for `fork`/`CAS`/SC (ADR-11) | Scope | Clear compile-time error |
 | D5 | Surface templates are not λRust terms | λRust type polymorphism is meta-level | Monomorphized output is plain λRust (ADR-5) |
+| D6 | Interpreter resource limits: step budget, `Alloc` ≤ 2²⁴ cells | A reference interpreter must terminate | Reported as `out of fuel` / `resource-limit`, never as UB or a pass (ADR-19) |
 
 ---
 
@@ -514,9 +613,8 @@ The surface language (M3) will need its own grammar. Core syntax stays the
 
 1. ~~**Paper or Coq syntax?**~~ *Resolved by ADR-16:* follow the Coq
    development at `4b96b6d`, as transcribed in `docs/lambda-rust-spec.md`.
-2. **Unbounded `int`?** Should the interpreter use bignums, to stay faithful
-   to ℤ and detect D1 overflows that C would trap on, or match the C
-   backend exactly?
+2. ~~**Unbounded `int`?**~~ *Resolved by ADR-19:* the interpreter matches the
+   C backend (`i64`, trapping).
 3. **`letcont` annotation burden.** Is local inference of continuation
    parameter types acceptable, or does it break the "checker = paper rules"
    correspondence (ADR-4)?

@@ -98,3 +98,146 @@ fn strip_pos(
     }
     out
 }
+
+// --- M1: the examples run ------------------------------------------------
+
+use bapak::interp::{Config, Stop, run_source};
+
+/// Runs example `file` followed by `driver` (which defines `main`) under
+/// several scheduler seeds, and returns the common stdout.
+fn run_example(file: &str, driver: &str) -> String {
+    let (_, src) = examples().into_iter().find(|(n, _)| n == file).unwrap();
+    let full = format!(
+        "Require Import prelude.\n{}\n{driver}",
+        prefix_definitions(&src)
+    );
+    let mut out = None;
+    for seed in 0..10 {
+        let cfg = Config {
+            seed,
+            ..Config::default()
+        };
+        let run = run_source(file, &full, &cfg).unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            matches!(run.stop, Stop::Value(_)),
+            "{file} seed {seed}: {}",
+            run.stop
+        );
+        let s = String::from_utf8(run.stdout).unwrap();
+        if let Some(prev) = &out {
+            assert_eq!(prev, &s, "{file}: output depends on the schedule");
+        }
+        out = Some(s);
+    }
+    out.unwrap()
+}
+
+/// The examples define names the prelude also defines (`new`, `spawn`, ...).
+/// Rename the example's definitions with an `ex_` prefix, including the one
+/// cross-reference between them (`acquire` calls `try_acquire`).
+fn prefix_definitions(src: &str) -> String {
+    let p = parse_program(src).unwrap();
+    let mut s = src.to_string();
+    for item in p.items {
+        if let Item::Definition { name, .. } = item {
+            s = s.replace(
+                &format!("Definition {name} "),
+                &format!("Definition ex_{name} "),
+            );
+            for other in ["try_acquire [", "acquire ["] {
+                if name == other.trim_end_matches(" [") {
+                    s = s.replace(&format!(" {other}"), &format!(" ex_{other}"));
+                }
+            }
+        }
+    }
+    s
+}
+
+#[test]
+fn swap_runs() {
+    let out = run_example(
+        "swap.bpk",
+        r#"Definition main : val := λ: [],
+             let: "a" := Alloc #2 in let: "b" := Alloc #2 in
+             "a" <- #1;; "a" +ₗ #1 <- #2;; "b" <- #3;; "b" +ₗ #1 <- #4;;
+             ex_swap ["a"; "b"; #2];;
+             print_int [!"a"];; print_int [!("a" +ₗ #1)];;
+             print_int [!"b"];; print_int [!("b" +ₗ #1)]."#,
+    );
+    assert_eq!(out, "3\n4\n1\n2\n");
+}
+
+#[test]
+fn memcpy_runs() {
+    let out = run_example(
+        "memcpy.bpk",
+        r#"Definition main : val := λ: [],
+             let: "src" := Alloc #3 in let: "dst" := Alloc #3 in
+             "src" <- #7;; "src" +ₗ #1 <- #8;; "src" +ₗ #2 <- #9;;
+             ex_memcpy ["dst"; #3; "src"];;
+             print_int [!"dst" + !("dst" +ₗ #1) + !("dst" +ₗ #2)]."#,
+    );
+    assert_eq!(out, "24\n");
+}
+
+#[test]
+fn new_delete_run() {
+    let out = run_example(
+        "new_delete.bpk",
+        r#"Definition main : val := λ: [],
+             let: "p" := ex_new [#2] in "p" <- #5;; print_int [!"p"];;
+             ex_delete [#2; "p"];;
+             let: "z" := ex_new [#0] in print_int ["z" = #0];; ex_delete [#0; "z"]."#,
+    );
+    assert_eq!(out, "5\n0\n");
+}
+
+#[test]
+fn spawn_join_run() {
+    let out = run_example(
+        "spawn.bpk",
+        r#"Definition main : val := λ: [],
+             let: "h" := ex_spawn [λ: ["c"], ex_finish ["c"; #42]] in
+             print_int [ex_join ["h"]]."#,
+    );
+    assert_eq!(out, "42\n");
+}
+
+#[test]
+fn lock_runs() {
+    let out = run_example(
+        "lock.bpk",
+        r#"Definition main : val := λ: [],
+             let: "l" := Alloc #1 in ex_mklock_unlocked ["l"];;
+             let: "x" := Alloc #1 in "x" <- #0;;
+             let: "h" := spawn [λ: ["c"],
+                 ex_acquire ["l"];; "x" <- !"x" + #1;; ex_release ["l"];; finish ["c"; #☠]] in
+             ex_acquire ["l"];; "x" <- !"x" + #1;; ex_release ["l"];;
+             join ["h"];;
+             print_int [!"x"]."#,
+    );
+    assert_eq!(out, "2\n");
+}
+
+#[test]
+fn arc_runs() {
+    let out = run_example(
+        "arc.bpk",
+        r#"Definition main : val := λ: [],
+             let: "a" := Alloc #2 in "a" <-ˢᶜ #1;; "a" +ₗ #1 <-ˢᶜ #1;;
+             ex_clone_arc ["a"];;
+             print_int [ex_strong_count ["a"]];;
+             print_bool [ex_is_unique ["a"]];;
+             print_bool [ex_drop_arc ["a"]];;
+             print_bool [ex_is_unique ["a"]];;
+             ex_downgrade ["a"];;
+             print_int [ex_weak_count ["a"]];;
+             print_bool [ex_upgrade ["a"]];;
+             print_int [ex_try_unwrap_full ["a"]]."#,
+    );
+    // strong 2; not unique; drop -> strong 1, not last (false);
+    // unique (weak 1, strong 1); downgrade -> weak 2; upgrade -> strong 2;
+    // try_unwrap_full: CAS strong 1->0 fails -> 2.
+    assert_eq!(out, "2\nfalse\nfalse\ntrue\n2\ntrue\n2\n");
+}

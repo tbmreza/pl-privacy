@@ -22,13 +22,19 @@ Definition not : val :=
 // --- Arithmetic ---------------------------------------------------------
 
 (* λRust has only + - ≤ = (bin_op, lang.v:19-20@4b96b6d). Multiplication is
-   repeated addition, recursing on the second argument. Overflow traps
-   through + (deviation D1). *)
+   repeated addition: a tail-recursive loop over the operand of smaller
+   magnitude. Overflow traps through + (deviation D1). *)
+Definition abs : val :=
+  λ: ["n"], if: "n" ≤ #0 then #0 - "n" else "n".
+
 Definition mul : val :=
-  rec: "mul" ["a"; "b"] :=
-    if: "b" = #0 then #0
-    else if: "b" ≤ #0 then #0 - "mul" ["a"; #0 - "b"]
-    else "a" + "mul" ["a"; "b" - #1].
+  λ: ["a"; "b"],
+    let: "go" :=
+      rec: "go" ["x"; "n"; "acc"] :=
+        if: "n" = #0 then "acc" else "go" ["x"; "n" - #1; "acc" + "x"] in
+    let: "x" := if: abs ["b"] ≤ abs ["a"] then "a" else "b" in
+    let: "n" := if: abs ["b"] ≤ abs ["a"] then "b" else "a" in
+    if: "n" ≤ #0 then #0 - "go" ["x"; #0 - "n"; #0] else "go" ["x"; "n"; #0].
 
 Definition neg : val :=
   λ: ["n"], #0 - "n".
